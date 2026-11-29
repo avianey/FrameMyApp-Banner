@@ -13,7 +13,11 @@ Les tags Git suivent strictement le numéro de version de `package.json` sans pr
 ### Added
 - **Nouvelles polices pour les éléments texte (`Manrope`, `Outfit`, `Plus Jakarta Sans`, `SF Pro Display`, `SF Pro Text`, `Sora`)** : ajout des imports Google Fonts (`Manrope:wght@200..800`, `Outfit:wght@100..900`, `Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800`, `Sora:wght@100..800`) dans `index.html`, déclarations `@font-face` CORS-compatibles pour `SF Pro Display` (100–900) et `SF Pro Text` (300–700) dans `src/index.css`, et intégration dans le sélecteur de polices (`TextControls`).
 
+### Changed
+- **Alignement d'une multi-sélection par rapport à la composition** : lors d'un alignement avec référence *Composition* (`reference === 'canvas'`), `alignElements` (`src/utils/alignment.ts`) calcule désormais la boîte englobante du groupe sélectionné (`getSelectionAABB`) et déplace l'ensemble du groupe d'un même décalage afin d'aligner le groupe dans la composition sans modifier le positionnement relatif des éléments sélectionnés.
+
 ### Fixed
+- **Fiabilisation & observabilité de la CLI Headless (`scripts/generate-batch-cli.mjs`)** : remplacement du serveur de développement Vite avec HMR par un build statique de production (`vite build` avec réutilisation de `dist/` s'il est à jour) servi via `vite preview` (éliminant les erreurs `504 Outdated Optimize Dep` sur clone CI frais), ajout du logging complet des diagnostics navigateur (`page.on('console')`, `page.on('requestfailed')` et réponses HTTP ≥ 400), correction du passage de l'option `timeout` à `page.waitForFunction` sous Playwright et ajout d'une relance automatique via `page.reload()` en cas d'expiration de l'attente du pont `__FRAMEMYAPP_CLI__`.
 - **Saisie clavier de code couleur hexadécimal dans `ColorAlphaPicker`** : suppression de la mutation de `ref` pendant le rendu (qui, sous `React.StrictMode`, réécrasait immédiatement le champ avec `#RRGGBBAA` dès l'émission d'une valeur) et limitation de l'application temps réel aux codes complets sur 6 ou 8 caractères (`#RRGGBB` / `#RRGGBBAA`), tout en conservant le support des raccourcis 3/4 caractères (`#RGB` / `#RGBA`) à la validation (`Entrée` / `blur`), avec désactivation du correcteur orthographique (`spellCheck={false}`).
 
 ---

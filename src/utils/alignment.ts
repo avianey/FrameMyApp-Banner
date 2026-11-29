@@ -140,8 +140,44 @@ export function computeSnapPosition(
 }
 
 /**
+ * Calcule la boîte englobante (AABB) globale d'un ensemble d'éléments,
+ * en tenant compte de la rotation éventuelle de chaque élément.
+ */
+export function getSelectionAABB(
+  elements: Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    rotation?: number;
+  }>
+): ElementAABB {
+  const boxes = elements.map(getElementAABB);
+  const left = Math.min(...boxes.map(b => b.left));
+  const right = Math.max(...boxes.map(b => b.right));
+  const top = Math.min(...boxes.map(b => b.top));
+  const bottom = Math.max(...boxes.map(b => b.bottom));
+  const width = right - left;
+  const height = bottom - top;
+
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    width,
+    height,
+    centerX: left + width / 2,
+    centerY: top + height / 2
+  };
+}
+
+/**
  * Aligne les éléments sélectionnés selon le type d'alignement et la cible de référence,
  * en prenant en compte la boîte englobante orientée (AABB) si rotation !== 0.
+ * Lorsque la référence est la composition ('canvas'), c'est la boîte englobante
+ * du groupe sélectionné qui est alignée dans la composition afin de préserver
+ * le positionnement relatif des éléments sélectionnés.
  */
 export function alignElements(
   elements: CanvasElement[],
@@ -159,43 +195,57 @@ export function alignElements(
 
   if (selectedElements.length === 0) return elements;
 
-  const firstBox = getElementAABB(selectedElements[0]);
-  const lastBox = getElementAABB(selectedElements[selectedElements.length - 1]);
-
-  let targetX = 0;
-  let targetCenterX = 0;
-  let targetRight = 0;
-
-  let targetY = 0;
-  let targetCenterY = 0;
-  let targetBottom = 0;
-
   if (reference === 'canvas') {
-    targetX = 0;
-    targetCenterX = canvasBounds.width / 2;
-    targetRight = canvasBounds.width;
+    const groupBox = getSelectionAABB(selectedElements);
+    let dx = 0;
+    let dy = 0;
+    const isHorizontal = alignType === 'left' || alignType === 'center-h' || alignType === 'right';
 
-    targetY = 0;
-    targetCenterY = canvasBounds.height / 2;
-    targetBottom = canvasBounds.height;
-  } else if (reference === 'first') {
-    targetX = firstBox.left;
-    targetCenterX = firstBox.centerX;
-    targetRight = firstBox.right;
+    switch (alignType) {
+      case 'left':
+        dx = 0 - groupBox.left;
+        break;
+      case 'center-h':
+        dx = canvasBounds.width / 2 - groupBox.centerX;
+        break;
+      case 'right':
+        dx = canvasBounds.width - groupBox.right;
+        break;
+      case 'top':
+        dy = 0 - groupBox.top;
+        break;
+      case 'center-v':
+        dy = canvasBounds.height / 2 - groupBox.centerY;
+        break;
+      case 'bottom':
+        dy = canvasBounds.height - groupBox.bottom;
+        break;
+    }
 
-    targetY = firstBox.top;
-    targetCenterY = firstBox.centerY;
-    targetBottom = firstBox.bottom;
-  } else {
-    // 'last'
-    targetX = lastBox.left;
-    targetCenterX = lastBox.centerX;
-    targetRight = lastBox.right;
+    const roundedDx = Math.round(dx) || 0;
+    const roundedDy = Math.round(dy) || 0;
 
-    targetY = lastBox.top;
-    targetCenterY = lastBox.centerY;
-    targetBottom = lastBox.bottom;
+    return elements.map(el => {
+      if (!selectedSet.has(el.id)) return el;
+      return {
+        ...el,
+        x: isHorizontal ? Math.round(el.x + roundedDx) || 0 : el.x,
+        y: !isHorizontal ? Math.round(el.y + roundedDy) || 0 : el.y
+      } as CanvasElement;
+    });
   }
+
+  const refBox =
+    reference === 'first'
+      ? getElementAABB(selectedElements[0])
+      : getElementAABB(selectedElements[selectedElements.length - 1]);
+
+  const targetX = refBox.left;
+  const targetCenterX = refBox.centerX;
+  const targetRight = refBox.right;
+  const targetY = refBox.top;
+  const targetCenterY = refBox.centerY;
+  const targetBottom = refBox.bottom;
 
   return elements.map(el => {
     if (!selectedSet.has(el.id)) return el;

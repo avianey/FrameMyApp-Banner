@@ -175,9 +175,48 @@ const alignedLeftFirst = alignElements(testElements, ['el-1', 'el-2'], 'left', '
 assert.strictEqual(alignedLeftFirst.find(e => e.id === 'el-1').x, 100);
 assert.strictEqual(alignedLeftFirst.find(e => e.id === 'el-2').x, 100, 'el-2 should align left to first (100)');
 
-// Test Align Center to Canvas
+// Test Align Center to Canvas (single element)
 const alignedCenterCanvas = alignElements(testElements, ['el-1'], 'center-h', 'canvas', { width: 800, height: 600 });
 assert.strictEqual(alignedCenterCanvas.find(e => e.id === 'el-1').x, 325, 'el-1 (w:150) centered in 800px should be 325');
+
+// Test Align Multi-Selection to Canvas (aligns the group bounding box without changing relative positions)
+// Group ['el-1', 'el-2']: left=100, right=500 (w=400, centerX=300), top=50, bottom=200 (h=150, centerY=125)
+const groupCanvasLeft = alignElements(testElements, ['el-1', 'el-2'], 'left', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasLeft.find(e => e.id === 'el-1').x, 0, 'Group left should shift el-1 to 0');
+assert.strictEqual(groupCanvasLeft.find(e => e.id === 'el-2').x, 200, 'Group left should preserve relative dx (+200) for el-2');
+assert.strictEqual(groupCanvasLeft.find(e => e.id === 'el-3').x, 550, 'Unselected el-3 should remain unchanged');
+
+const groupCanvasCenterH = alignElements(testElements, ['el-1', 'el-2'], 'center-h', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasCenterH.find(e => e.id === 'el-1').x, 200, 'Group center-h should shift el-1 by +100 to 200');
+assert.strictEqual(groupCanvasCenterH.find(e => e.id === 'el-2').x, 400, 'Group center-h should shift el-2 by +100 to 400');
+
+const groupCanvasRight = alignElements(testElements, ['el-1', 'el-2'], 'right', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasRight.find(e => e.id === 'el-1').x, 400, 'Group right should shift el-1 by +300 to 400');
+assert.strictEqual(groupCanvasRight.find(e => e.id === 'el-2').x, 600, 'Group right should place el-2 right edge at 800 (x=600)');
+
+const groupCanvasTop = alignElements(testElements, ['el-1', 'el-2'], 'top', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasTop.find(e => e.id === 'el-1').y, 0, 'Group top should shift el-1 to y=0');
+assert.strictEqual(groupCanvasTop.find(e => e.id === 'el-2').y, 70, 'Group top should preserve relative dy (+70) for el-2');
+
+const groupCanvasCenterV = alignElements(testElements, ['el-1', 'el-2'], 'center-v', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasCenterV.find(e => e.id === 'el-1').y, 225, 'Group center-v should shift el-1 by +175 to 225');
+assert.strictEqual(groupCanvasCenterV.find(e => e.id === 'el-2').y, 295, 'Group center-v should shift el-2 by +175 to 295');
+
+const groupCanvasBottom = alignElements(testElements, ['el-1', 'el-2'], 'bottom', 'canvas', { width: 800, height: 600 });
+assert.strictEqual(groupCanvasBottom.find(e => e.id === 'el-1').y, 450, 'Group bottom should shift el-1 by +400 to 450');
+assert.strictEqual(groupCanvasBottom.find(e => e.id === 'el-2').y, 520, 'Group bottom should place el-2 bottom edge at 600 (y=520)');
+
+// Test Multi-Selection to Canvas with odd group width & rotated element (exact relative offsets preserved)
+const rotatedGroup = [
+  { id: 'r1', type: 'shape', x: 100, y: 100, width: 100, height: 100, rotation: 45 },
+  { id: 'r2', type: 'shape', x: 251, y: 130, width: 100, height: 60, rotation: 0 }
+];
+const rotatedGroupCenter = alignElements(rotatedGroup, ['r1', 'r2'], 'center-h', 'canvas', { width: 800, height: 600 });
+const r1After = rotatedGroupCenter.find(e => e.id === 'r1');
+const r2After = rotatedGroupCenter.find(e => e.id === 'r2');
+assert.strictEqual(r2After.x - r1After.x, 151, 'Relative X offset must be strictly preserved even with rotation and odd span');
+assert.strictEqual(r1After.y, 100, 'Horizontal alignment must not alter Y');
+assert.strictEqual(r2After.y, 130, 'Horizontal alignment must not alter Y');
 
 // Test Uniform Distribution (Automatic)
 const distAuto = distributeElements(

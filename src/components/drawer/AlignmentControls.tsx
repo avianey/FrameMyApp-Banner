@@ -159,7 +159,7 @@ export const AlignmentControls: React.FC = () => {
           )}
           {reference === 'canvas' && (
             <>
-              Référence : les bords et le centre de la <strong>composition globale</strong> ({state.canvasWidth} × {state.canvasHeight} px).
+              Aligne <strong>le groupe sélectionné</strong> sur les bords ou le centre de la <strong>composition globale</strong> ({state.canvasWidth} × {state.canvasHeight} px) sans modifier les positions relatives.
             </>
           )}
         </p>

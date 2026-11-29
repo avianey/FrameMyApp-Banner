@@ -3,12 +3,14 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer } from 'vite';
+import { build as viteBuild, preview as vitePreview } from 'vite';
 import { load as yamlLoad } from 'js-yaml';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
+const DIST_DIR = path.join(PROJECT_ROOT, 'dist');
+const BUILD_STAMP_FILE = path.join(DIST_DIR, '.framemyapp-cli-build.json');
 const BUNDLE_ASSETS_PREFIX = '/__bundle_assets__/';
 
 function getEngineVersion() {
@@ -308,52 +310,219 @@ function readBundleFromDisk(bundleDir) {
   return { entries, assetFileMap };
 }
 
+function attachBundleAssetsMiddleware(middlewares, assetFileMap) {
+  middlewares.use('/__bundle_assets__', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const rawUrl = (req.url || '').split('?')[0];
+    let relPath;
+    try {
+      relPath = decodeURIComponent(rawUrl).replace(/^\/+/, '');
+    } catch {
+      res.statusCode = 400;
+      res.end('Bad Request');
+      return;
+    }
+
+    const diskPath = assetFileMap.get(relPath);
+    if (!diskPath) {
+      res.statusCode = 404;
+      res.end('Asset not found');
+      return;
+    }
+
+    try {
+      const stat = fs.statSync(diskPath);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', getMimeType(relPath));
+      res.setHeader('Content-Length', stat.size);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      const stream = fs.createReadStream(diskPath);
+      stream.on('error', () => {
+        if (!res.headersSent) res.statusCode = 500;
+        res.end();
+      });
+      stream.pipe(res);
+    } catch {
+      res.statusCode = 404;
+      res.end('Asset not found');
+    }
+  });
+}
+
 function createBundleAssetsVitePlugin(assetFileMap) {
   return {
     name: 'framemyapp-bundle-assets',
     configureServer(server) {
-      server.middlewares.use('/__bundle_assets__', (req, res, next) => {
-        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-        const rawUrl = (req.url || '').split('?')[0];
-        let relPath;
-        try {
-          relPath = decodeURIComponent(rawUrl).replace(/^\/+/, '');
-        } catch {
-          res.statusCode = 400;
-          res.end('Bad Request');
-          return;
-        }
-
-        const diskPath = assetFileMap.get(relPath);
-        if (!diskPath) {
-          res.statusCode = 404;
-          res.end('Asset not found');
-          return;
-        }
-
-        try {
-          const stat = fs.statSync(diskPath);
-          res.statusCode = 200;
-          res.setHeader('Content-Type', getMimeType(relPath));
-          res.setHeader('Content-Length', stat.size);
-          res.setHeader('Cache-Control', 'private, max-age=300');
-          if (req.method === 'HEAD') {
-            res.end();
-            return;
-          }
-          const stream = fs.createReadStream(diskPath);
-          stream.on('error', () => {
-            if (!res.headersSent) res.statusCode = 500;
-            res.end();
-          });
-          stream.pipe(res);
-        } catch {
-          res.statusCode = 404;
-          res.end('Asset not found');
-        }
-      });
+      attachBundleAssetsMiddleware(server.middlewares, assetFileMap);
+    },
+    configurePreviewServer(server) {
+      attachBundleAssetsMiddleware(server.middlewares, assetFileMap);
     }
   };
+}
+
+function getLatestSourceMtimeMs(projectRoot) {
+  let latest = 0;
+
+  function scan(targetPath) {
+    let stat;
+    try {
+      stat = fs.statSync(targetPath);
+    } catch {
+      return;
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(targetPath, { withFileTypes: true })) {
+        if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist') continue;
+        scan(path.join(targetPath, entry.name));
+      }
+    } else if (stat.isFile()) {
+      if (stat.mtimeMs > latest) latest = stat.mtimeMs;
+    }
+  }
+
+  const inputs = [
+    'src',
+    'public',
+    'index.html',
+    'vite.config.ts',
+    'package.json',
+    'package-lock.json',
+    'tsconfig.json',
+    'tailwind.config.js',
+    'tailwind.config.cjs',
+    'tailwind.config.ts',
+    'postcss.config.js',
+    'postcss.config.cjs',
+    'postcss.config.ts'
+  ];
+
+  for (const rel of inputs) {
+    scan(path.join(projectRoot, rel));
+  }
+  return latest;
+}
+
+function isStaticBuildFresh(engineVersion) {
+  const indexHtmlPath = path.join(DIST_DIR, 'index.html');
+  if (!fs.existsSync(indexHtmlPath) || !fs.existsSync(BUILD_STAMP_FILE)) {
+    return false;
+  }
+  try {
+    const stamp = JSON.parse(fs.readFileSync(BUILD_STAMP_FILE, 'utf-8'));
+    if (stamp?.engineVersion !== engineVersion) return false;
+    const stampStat = fs.statSync(BUILD_STAMP_FILE);
+    const latestSourceMtime = getLatestSourceMtimeMs(PROJECT_ROOT);
+    return stampStat.mtimeMs >= latestSourceMtime;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureStaticBuild(engineVersion) {
+  if (isStaticBuildFresh(engineVersion)) {
+    console.log('⚡ Build statique à jour détecté dans dist/ (réutilisation).');
+    return;
+  }
+  console.log('🔨 Compilation du build statique de rendu FrameMyApp (sans HMR)...');
+  const previousNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await viteBuild({
+      root: PROJECT_ROOT,
+      configFile: path.join(PROJECT_ROOT, 'vite.config.ts'),
+      mode: 'production',
+      logLevel: 'error',
+      build: {
+        outDir: DIST_DIR,
+        emptyOutDir: true
+      }
+    });
+  } finally {
+    if (previousNodeEnv === undefined) {
+      delete process.env.NODE_ENV;
+    } else {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
+  }
+  fs.writeFileSync(
+    BUILD_STAMP_FILE,
+    JSON.stringify({ engineVersion, builtAt: new Date().toISOString() }, null, 2),
+    'utf-8'
+  );
+}
+
+function attachBrowserDiagnostics(page) {
+  page.on('pageerror', err => {
+    console.error('[Browser PageError]', err?.message || err);
+  });
+
+  page.on('console', msg => {
+    const type = typeof msg.type === 'function' ? msg.type() : 'log';
+    const text = typeof msg.text === 'function' ? msg.text() : String(msg);
+    if (type === 'error') {
+      console.error(`[Browser Console:error] ${text}`);
+    } else if (type === 'warning' || type === 'warn') {
+      console.warn(`[Browser Console:warn] ${text}`);
+    } else {
+      console.log(`[Browser Console:${type}] ${text}`);
+    }
+  });
+
+  page.on('requestfailed', req => {
+    const method = typeof req.method === 'function' ? req.method() : 'GET';
+    const url = typeof req.url === 'function' ? req.url() : '';
+    const failure = typeof req.failure === 'function' ? req.failure() : null;
+    const reason = failure?.errorText || 'unknown error';
+    console.error(`[Browser RequestFailed] ${method} ${url} (${reason})`);
+  });
+
+  page.on('response', res => {
+    const status = typeof res.status === 'function' ? res.status() : 0;
+    if (status >= 400) {
+      const statusText = typeof res.statusText === 'function' ? res.statusText() : '';
+      const url = typeof res.url === 'function' ? res.url() : '';
+      console.error(`[Browser HTTP ${status}] ${url}${statusText ? ` (${statusText})` : ''}`);
+    }
+  });
+}
+
+async function waitForCliBridgeReady(page, browserType, serverUrl, { timeoutMs = 30000, maxAttempts = 2 } = {}) {
+  const checkReady = () => Boolean(window.__FRAMEMYAPP_CLI__ && window.__FRAMEMYAPP_CLI__.isReady());
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (attempt === 1) {
+        await page.goto(serverUrl, { waitUntil: 'networkidle' });
+      } else {
+        console.warn(
+          `⚠️  Expiration de l'attente de __FRAMEMYAPP_CLI__ (${timeoutMs}ms, tentative ${attempt - 1}/${maxAttempts}). Relance via page.reload()...`
+        );
+        const currentUrl = typeof page.url === 'function' ? page.url() : '';
+        if (currentUrl.startsWith('http')) {
+          await page.reload({ waitUntil: 'networkidle' });
+        } else {
+          await page.goto(serverUrl, { waitUntil: 'networkidle' });
+        }
+      }
+
+      if (browserType === 'playwright') {
+        await page.waitForFunction(checkReady, undefined, { timeout: timeoutMs });
+      } else {
+        await page.waitForFunction(checkReady, { timeout: timeoutMs });
+      }
+      return;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError;
 }
 
 async function launchBrowser() {
@@ -459,47 +628,44 @@ async function main() {
   // Ensure working directory is PROJECT_ROOT so Vite, PostCSS and Tailwind resolve configs and sources accurately
   process.chdir(PROJECT_ROOT);
 
-  // Start Vite server programmatically on an ephemeral port with local HTTP streaming for bundle assets
-  console.log('🚀 Démarrage du serveur de rendu FrameMyApp...');
-  const viteServer = await createServer({
+  // Build static bundle (if missing or stale) and serve it via vite preview (no HMR / no 504 Outdated Optimize Dep)
+  await ensureStaticBuild(engineVersion);
+
+  console.log('🚀 Démarrage du serveur statique de rendu FrameMyApp (vite preview)...');
+  const previewServer = await vitePreview({
     root: PROJECT_ROOT,
     configFile: path.join(PROJECT_ROOT, 'vite.config.ts'),
     plugins: [createBundleAssetsVitePlugin(assetFileMap)],
     logLevel: 'error',
-    server: {
+    build: {
+      outDir: DIST_DIR
+    },
+    preview: {
       port: 0,
       open: false,
       host: '127.0.0.1'
     }
   });
 
-  await viteServer.listen();
-  const address = viteServer.httpServer?.address();
-  const port = typeof address === 'object' && address ? address.port : 3000;
+  const address = previewServer.httpServer?.address();
+  const port = typeof address === 'object' && address ? address.port : 4173;
   const serverUrl = `http://127.0.0.1:${port}/?headless=1`;
 
   let browserInstance = null;
 
   try {
     console.log(`🌐 Ouverture du navigateur headless sur ${serverUrl}...`);
-    const { browser } = await launchBrowser();
+    const { type: browserType, browser } = await launchBrowser();
     browserInstance = browser;
 
     const page = await browser.newPage();
     await page.setViewportSize?.({ width: 1920, height: 1080 }) ||
       (await page.setViewport?.({ width: 1920, height: 1080 }));
 
-    page.on('pageerror', err => {
-      console.error('[Browser PageError]', err.message || err);
-    });
+    attachBrowserDiagnostics(page);
 
-    await page.goto(serverUrl, { waitUntil: 'networkidle' });
-
-    // Wait for __FRAMEMYAPP_CLI__ bridge to be mounted and ready
-    await page.waitForFunction(
-      () => Boolean(window.__FRAMEMYAPP_CLI__ && window.__FRAMEMYAPP_CLI__.isReady()),
-      { timeout: 30000 }
-    );
+    // Wait for __FRAMEMYAPP_CLI__ bridge to be mounted and ready (with reload retry on timeout)
+    await waitForCliBridgeReady(page, browserType, serverUrl, { timeoutMs: 30000, maxAttempts: 2 });
 
     fs.mkdirSync(outDirAbs, { recursive: true });
     let writtenCount = 0;
@@ -568,7 +734,11 @@ async function main() {
     if (browserInstance) {
       await browserInstance.close().catch(() => {});
     }
-    await viteServer.close().catch(() => {});
+    if (typeof previewServer.close === 'function') {
+      await previewServer.close().catch(() => {});
+    } else if (previewServer.httpServer) {
+      await new Promise(resolve => previewServer.httpServer.close(() => resolve()));
+    }
   }
 }
 
