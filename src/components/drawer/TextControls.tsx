@@ -18,10 +18,14 @@ const fonts = [
   'Montserrat',
   'Noto Sans JP',
   'Oswald',
+  'Outfit',
   'Pacifico',
   'Playfair Display',
+  'Plus Jakarta Sans',
   'Poppins',
   'Roboto',
+  'SF Pro Display',
+  'SF Pro Text',
   'Sora',
   'Space Grotesk'
 ].sort((a, b) => a.localeCompare(b));
@@ -95,10 +99,10 @@ export const TextControls: React.FC<TextControlsProps> = ({ element }) => {
         />
       </div>
 
-      {/* Choix Police Google Fonts */}
+      {/* Choix de la police */}
       <div className="space-y-1.5">
         <label className="text-xs font-semibold text-m3-sys-onSurfaceVariant uppercase">
-          Police Google Font
+          Police de caractères
         </label>
         <select
           value={element.fontFamily}

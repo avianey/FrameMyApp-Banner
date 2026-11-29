@@ -2,6 +2,108 @@
 @tailwind components;
 @tailwind utilities;
 
+/* SF Pro Display (jsDelivr CDN, CORS-enabled for html-to-image & headless export) */
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Ultralight.woff2') format('woff2');
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Thin.woff2') format('woff2');
+  font-weight: 200;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Light.woff2') format('woff2');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Heavy.woff2') format('woff2');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Display';
+  src: url('https://cdn.jsdelivr.net/npm/sf-font@1.0.0/SFProDisplay-Black.woff2') format('woff2');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* SF Pro Text (jsDelivr CDN, CORS-enabled for html-to-image & headless export) */
+@font-face {
+  font-family: 'SF Pro Text';
+  src: url('https://cdn.jsdelivr.net/npm/sf-pro@1.0.4/font/woff2/sf-pro-text_light.woff') format('woff');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Text';
+  src: url('https://cdn.jsdelivr.net/npm/sf-pro@1.0.4/font/woff2/sf-pro-text_regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Text';
+  src: url('https://cdn.jsdelivr.net/gh/a1exalexander/Tokenplace@master/src/assets/fonts/SFPro/sf-pro-text-medium-webfont.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Text';
+  src: url('https://cdn.jsdelivr.net/npm/sf-pro@1.0.4/font/woff2/sf-pro-text_semibold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Text';
+  src: url('https://cdn.jsdelivr.net/gh/a1exalexander/Tokenplace@master/src/assets/fonts/SFPro/sf-pro-text-bold-webfont.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --m3-sys-primary: 103 80 164;               /* #6750A4 */
