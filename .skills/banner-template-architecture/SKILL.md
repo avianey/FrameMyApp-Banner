@@ -97,12 +97,14 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
 | `background.type` | `BackgroundConfig.type` | `type: "linear"` |
 | `background.color1` | `BackgroundConfig.color1` | `color1: "rgba(30, 27, 75, 1)"` |
 | `background.imageUrl` | `BackgroundConfig.imageUrl` | `imageUrl: "assets/bg.jpg"` |
+| `background.imageTileMode` | `BackgroundConfig.imageTileMode` | `imageTileMode: "mirror"` |
 | `background.zoomBlur*` | `BackgroundConfig.zoomBlur*` | `zoomBlurEnable: true` |
 | `exportZone.targetWidth` | `ExportZone.targetWidth` | `targetWidth: 1200` |
 | `content.<customId>` | `TextElementModel.text` | `content.main_title: "Bonjour"` |
 | `elements.<customId>.<prop>` | `CanvasElement.<prop>` | `elements.badge.solidColor: "#ff0000"` |
 | `elements.<customId>.quadPoints` | `ShapeElementModel.quadPoints` | `quadPoints: { tl: { x: 0.1, y: 0.06 }, ... }` |
 | `elements.<customId>.quadImageFit` | `ShapeElementModel.quadImageFit` | `quadImageFit: true` |
+| `elements.<customId>.quadCornerRadius` | `ShapeElementModel.quadCornerRadius` | `quadCornerRadius: 15` |
 | `removedElements` | `BannerOverrideConfig.removedElements` \| `BannerVariantConfig.removedElements` | `removedElements: ["promo_badge"]` |
 | `elementOrder` | `BannerOverrideConfig.elementOrder` \| `BannerVariantConfig.elementOrder` | `elementOrder: ["bg_card", "hero_device"]` |
 | `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` | `images.hero_device: "screen_fr.png"` |

@@ -8,6 +8,8 @@ export interface ColorRgba {
 
 export type BackgroundType = 'solid' | 'linear' | 'radial' | 'image';
 
+export type BackgroundTileMode = 'none' | 'repeat' | 'mirror';
+
 export type ZoomBlurOriginType = 'auto-device' | 'canvas-center' | 'custom';
 
 export interface BackgroundConfig {
@@ -21,6 +23,7 @@ export interface BackgroundConfig {
   radialColor2: string;
   imageUrl: string;
   imageFit: 'cover' | 'contain' | 'auto';
+  imageTileMode?: BackgroundTileMode;
   imageOffsetX?: number;
   imageOffsetY?: number;
   imageScale?: number;
@@ -142,6 +145,8 @@ export interface ShapeElementModel extends VisualEffectsElement {
   quadPoints?: QuadPoints;
   /** En mode quadrilatère + image, projette les 4 coins de l'image dans les 4 coins de la forme (défaut: true) */
   quadImageFit?: boolean;
+  /** Arrondi proportionnel des angles d'un quadrilatère en % (0..50) des longueurs des côtés adjacents (défaut: 0) */
+  quadCornerRadius?: number;
   opacity: number;
   borderRadius: number;
   stroke: StrokeConfig;

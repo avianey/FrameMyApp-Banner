@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEditor } from '../../context/EditorContext';
 import { Artboard } from './Artboard';
-import { computeImageCropGeometry, clampImageOffset } from '../../utils/imageCropHelper';
+import { computeImageCropGeometry, clampImageOffset, getMinImageScale } from '../../utils/imageCropHelper';
 import { isSupportedImageFile, ensureBlobMimeType } from '../../utils/assetManager';
 import { ShapeElementModel } from '../../types';
 
@@ -301,8 +301,24 @@ export const CanvasViewport: React.FC = () => {
     : (editingShape?.imageScale || 1.0);
 
   const handleToolbarZoomStep = (delta: number) => {
-    const minScale = 1.0;
-    const nextScale = Math.round(Math.max(minScale, Math.min(5.0, currentImageScale + delta)) * 100) / 100;
+    const activeFit = isEditingBg
+      ? (state.background.imageFit || 'cover')
+      : (editingShape?.imageFit || 'cover');
+    const activeTileMode = isEditingBg
+      ? (state.background.imageTileMode || 'none')
+      : 'none';
+    const minScale = getMinImageScale(activeFit, activeTileMode);
+
+    // Pas fin en dessous de 20% pour ajuster précisément les petits motifs répétés
+    const effectiveDelta =
+      currentImageScale <= 0.2 && delta < 0
+        ? -Math.min(Math.abs(delta), 0.02)
+        : currentImageScale < 0.2 && delta > 0
+          ? Math.min(delta, 0.02)
+          : delta;
+    const nextScale =
+      Math.round(Math.max(minScale, Math.min(5.0, currentImageScale + effectiveDelta)) * 1000) / 1000;
+
     if (isEditingBg) {
       const geom = computeImageCropGeometry(
         state.canvasWidth,
@@ -312,7 +328,8 @@ export const CanvasViewport: React.FC = () => {
         nextScale,
         state.background.imageOffsetX || 0,
         state.background.imageOffsetY || 0,
-        state.background.imageFit || 'cover'
+        state.background.imageFit || 'cover',
+        state.background.imageTileMode || 'none'
       );
       const clamped = clampImageOffset(
         state.background.imageOffsetX || 0,

@@ -8,8 +8,10 @@ import { resolveAsset } from '../../utils/templateEngine';
 import { getCombinedBoxShadow, getCombinedDropShadowFilter } from '../../utils/effectsHelper';
 import { computeSnapPosition, emitSnapGuides } from '../../utils/alignment';
 import {
+  clampQuadCornerRadius,
   getEffectiveQuadPoints,
   quadPointsToClipPath,
+  quadPointsToSvgPath,
   quadPointsToSvgPoints,
   isConvexQuad,
   computePerspectiveMatrix3d
@@ -229,6 +231,11 @@ export const ShapeElement: React.FC<ShapeElementProps> = ({
   // Shape geometry clip path / border radius
   const isQuad = element.shapeType === 'quadrilateral';
   const quadPoints = isQuad ? getEffectiveQuadPoints(element.quadPoints) : null;
+  const quadCornerRadius = isQuad ? clampQuadCornerRadius(element.quadCornerRadius) : 0;
+  const quadSvgPath =
+    isQuad && quadPoints
+      ? quadPointsToSvgPath(quadPoints, element.width, element.height, quadCornerRadius)
+      : null;
   const isQuadImageFit = isQuad && element.quadImageFit !== false;
   const quadMatrix3d =
     isQuad && quadPoints && isQuadImageFit && element.fillType === 'image' && element.imageUrl
@@ -258,7 +265,12 @@ export const ShapeElement: React.FC<ShapeElementProps> = ({
     shapeStyle.clipPath = 'none';
   } else if (isQuad && quadPoints) {
     shapeStyle.borderRadius = '0px';
-    shapeStyle.clipPath = quadPointsToClipPath(quadPoints);
+    shapeStyle.clipPath = quadPointsToClipPath(
+      quadPoints,
+      element.width,
+      element.height,
+      quadCornerRadius
+    );
   } else if (element.shapeType === 'star') {
     shapeStyle.borderRadius = '0px';
     shapeStyle.clipPath = 'polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)';
@@ -392,6 +404,7 @@ export const ShapeElement: React.FC<ShapeElementProps> = ({
         data-shadow-x={element.shadow?.x ?? 0}
         data-shadow-y={element.shadow?.y ?? 0}
         data-border-radius={element.borderRadius ?? (element.shapeType === 'rounded-rect' ? 16 : 0)}
+        data-quad-corner-radius={isQuad ? quadCornerRadius : undefined}
         data-width={element.width}
         data-height={element.height}
         data-fill-type={element.fillType}
@@ -468,15 +481,15 @@ export const ShapeElement: React.FC<ShapeElementProps> = ({
 
         {/* Calque de bordure (Stroke) superposé à l'intérieur du périmètre de la forme */}
         {strokeWidth > 0 && (
-          isQuad && quadPoints ? (
+          isQuad && quadSvgPath ? (
             <svg
               className="absolute inset-0 w-full h-full pointer-events-none"
               viewBox={`0 0 ${element.width} ${element.height}`}
               preserveAspectRatio="none"
               style={{ zIndex: 20, overflow: 'visible' }}
             >
-              <polygon
-                points={quadPointsToSvgPoints(quadPoints, element.width, element.height)}
+              <path
+                d={quadSvgPath}
                 fill="none"
                 stroke={element.stroke!.color}
                 strokeWidth={strokeWidth * 2}
@@ -503,7 +516,7 @@ export const ShapeElement: React.FC<ShapeElementProps> = ({
           className="absolute -inset-2 rounded-[inherit] border-4 border-dashed border-m3-sys-primary bg-m3-sys-primary/25 backdrop-blur-[2px] z-50 flex flex-col items-center justify-center p-3 text-center pointer-events-none shadow-2xl animate-pulse"
           style={{
             borderRadius: shapeStyle.borderRadius,
-            clipPath: shapeStyle.clipPath
+            clipPath: isQuad && quadPoints ? quadPointsToClipPath(quadPoints) : shapeStyle.clipPath
           }}
         >
           <span className="material-symbols-rounded text-4xl text-white mb-1 drop-shadow">

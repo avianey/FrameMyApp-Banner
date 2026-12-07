@@ -1,4 +1,5 @@
-import { GlowConfig, ShadowConfig } from '../types';
+import { GlowConfig, QuadPoints, ShadowConfig } from '../types';
+import { clampQuadCornerRadius, computeRoundedQuadGeometry } from './quadHelper';
 
 /**
  * Normalise une chaîne de couleur CSS (ex: supprime les espaces internes dans rgba(...)
@@ -83,7 +84,8 @@ export function drawGeometryPath(
   height: number,
   borderRadius: number = 0,
   shapeType: string = 'rounded-rect',
-  quadPoints?: { tl: { x: number; y: number }; tr: { x: number; y: number }; br: { x: number; y: number }; bl: { x: number; y: number } }
+  quadPoints?: QuadPoints,
+  quadCornerRadius: number = 0
 ): void {
   ctx.beginPath();
   if (shapeType === 'circle') {
@@ -91,13 +93,32 @@ export function drawGeometryPath(
     const ry = height / 2;
     ctx.ellipse(x + rx, y + ry, rx, ry, 0, 0, Math.PI * 2);
   } else if (shapeType === 'quadrilateral' && quadPoints) {
-    const pts = [quadPoints.tl, quadPoints.tr, quadPoints.br, quadPoints.bl];
-    pts.forEach((pt, i) => {
-      const ptX = x + pt.x * width;
-      const ptY = y + pt.y * height;
-      if (i === 0) ctx.moveTo(ptX, ptY);
-      else ctx.lineTo(ptX, ptY);
-    });
+    const clampedQuadRadius = clampQuadCornerRadius(quadCornerRadius);
+    if (clampedQuadRadius > 0) {
+      const segments = computeRoundedQuadGeometry(quadPoints, width, height, clampedQuadRadius);
+      segments.forEach((seg, i) => {
+        if (i === 0) ctx.moveTo(x + seg.start.x, y + seg.start.y);
+        else ctx.lineTo(x + seg.start.x, y + seg.start.y);
+        if (seg.tangentLength > 1e-6) {
+          ctx.bezierCurveTo(
+            x + seg.cp1.x,
+            y + seg.cp1.y,
+            x + seg.cp2.x,
+            y + seg.cp2.y,
+            x + seg.end.x,
+            y + seg.end.y
+          );
+        }
+      });
+    } else {
+      const pts = [quadPoints.tl, quadPoints.tr, quadPoints.br, quadPoints.bl];
+      pts.forEach((pt, i) => {
+        const ptX = x + pt.x * width;
+        const ptY = y + pt.y * height;
+        if (i === 0) ctx.moveTo(ptX, ptY);
+        else ctx.lineTo(ptX, ptY);
+      });
+    }
     ctx.closePath();
   } else if (shapeType === 'pill') {
     const r = Math.min(width, height) / 2;

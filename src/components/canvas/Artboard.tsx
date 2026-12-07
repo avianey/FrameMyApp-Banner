@@ -244,6 +244,7 @@ export const Artboard: React.FC = () => {
               containerHeight={canvasHeight}
               imageUrl={displayBgUrl}
               imageFit={background.imageFit || 'cover'}
+              imageTileMode={background.imageTileMode || 'none'}
               imageScale={background.imageScale || 1.0}
               imageOffsetX={background.imageOffsetX || 0}
               imageOffsetY={background.imageOffsetY || 0}

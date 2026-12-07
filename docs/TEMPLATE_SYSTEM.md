@@ -94,9 +94,10 @@ background:
   radialColor2: "rgba(30, 27, 75, 1)"
   imageUrl: ""                 # Nom du fichier dans assets/ ou URL
   imageFit: "cover"            # "cover", "contain", "auto"
+  imageTileMode: "none"        # "none", "repeat" (répétition infinie), "mirror" (miroir alterné sans couture)
   imageOffsetX: 0              # Décalage horizontal en px
   imageOffsetY: 0              # Décalage vertical en px
-  imageScale: 1                # Échelle de l'image (0.1 à 3)
+  imageScale: 1                # Échelle de l'image (1.0 à 5 en cover, 0.1 à 5 en contain, 0.01 à 5 en repeat/mirror)
   imageBlurEnable: false       # Flou d'arrière-plan
   imageBlur: 4                 # Rayon du flou en px (0 à 30)
   imageOverlayEnable: false    # Voile / calque coloré par-dessus l'image
@@ -140,6 +141,7 @@ elements:
     #   br: { x: 1, y: 0.94 }
     #   bl: { x: 0, y: 0.94 }
     # quadImageFit: true        # Projette les 4 coins de l'image en perspective dans les 4 angles (défaut: true)
+    # quadCornerRadius: 12      # Arrondi des angles en % (0..50) proportionnel aux longueurs des côtés adjacents (défaut: 0)
     opacity: 0.95               # 0.05 à 1.0
     borderRadius: 24            # Rayon d'arrondi en pixels
     stroke:
@@ -169,7 +171,7 @@ elements:
     width: 380
     height: 90
     rotation: 0
-    fontFamily: "Space Grotesk" # Polices : "Baloo 2", "Caveat", "Cinzel", "Dancing Script", "DM Serif Display", "Inter", "Lobster", "Manrope", "Montserrat", "Noto Sans JP", "Oswald", "Outfit", "Pacifico", "Playfair Display", "Plus Jakarta Sans", "Poppins", "Roboto", "SF Pro Display", "SF Pro Text", "Sora", "Space Grotesk"
+    fontFamily: "Space Grotesk" # Polices : "Baloo 2", "Caveat", "Cinzel", "Dancing Script", "DM Serif Display", "Inter", "Lobster", "Manrope", "Montserrat", "Noto Sans JP", "Oswald", "Outfit", "Pacifico", "Playfair Display", "Plus Jakarta Sans", "Poppins", "Roboto", "SF Pro Display", "SF Pro Text", "Sora", "Space Grotesk", "Ubuntu"
     fontWeight: 700             # 100 à 900
     fontSize: 42
     color: "rgba(255, 255, 255, 1)"
@@ -376,12 +378,14 @@ flowchart LR
 | `background.type` | `BackgroundConfig.type` | `type: "linear"` |
 | `background.color1` | `BackgroundConfig.color1` | `color1: "rgba(30, 27, 75, 1)"` |
 | `background.imageUrl` | `BackgroundConfig.imageUrl` | `imageUrl: "assets/bg.jpg"` |
+| `background.imageTileMode` | `BackgroundConfig.imageTileMode` | `imageTileMode: "mirror"` |
 | `background.zoomBlur*` | `BackgroundConfig.zoomBlur*` | `zoomBlurEnable: true` |
 | `exportZone.targetWidth` | `ExportZone.targetWidth` | `targetWidth: 1200` |
 | `content.<customId>` | `TextElementModel.text` | `content.main_title: "Bonjour"` |
 | `elements.<customId>.<prop>` | `CanvasElement.<prop>` | `elements.badge.solidColor: "#ff0000"` |
 | `elements.<customId>.quadPoints` | `ShapeElementModel.quadPoints` | `quadPoints: { tl: { x: 0.1, y: 0.06 }, ... }` |
 | `elements.<customId>.quadImageFit` | `ShapeElementModel.quadImageFit` | `quadImageFit: true` |
+| `elements.<customId>.quadCornerRadius` | `ShapeElementModel.quadCornerRadius` | `quadCornerRadius: 15` |
 | `removedElements` | `BannerOverrideConfig.removedElements` \| `BannerVariantConfig.removedElements` | `removedElements: ["promo_badge"]` |
 | `elementOrder` | `BannerOverrideConfig.elementOrder` \| `BannerVariantConfig.elementOrder` | `elementOrder: ["bg_card", "hero_device"]` |
 | `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` | `images.hero_device: "screen_fr.png"` |

@@ -14,14 +14,17 @@ import {
 import { alignElements, distributeElements } from './src/utils/alignment.ts';
 import { assetManager, convertUrlsToRelativeAssetPaths } from './src/utils/assetManager.ts';
 import { buildBundleFromEntries } from './src/utils/bundleIo.ts';
-import { computeImageCropGeometry } from './src/utils/imageCropHelper.ts';
+import { computeImageCropGeometry, getMinImageScale } from './src/utils/imageCropHelper.ts';
 import { getDeviceEffectiveDimensions } from './src/utils/deviceHelper.ts';
 import { computeCanvasSignature } from './src/hooks/useDiskSync.ts';
 import {
+  clampQuadCornerRadius,
   computeHomographyMatrix,
   computePerspectiveMatrix3d,
+  computeRoundedQuadGeometry,
   isConvexQuad,
-  quadPointsToClipPath
+  quadPointsToClipPath,
+  quadPointsToSvgPath
 } from './src/utils/quadHelper.ts';
 import {
   cloneElementsForTarget,
@@ -1086,7 +1089,47 @@ async function runLayoutAndBundleGeometryTests() {
 
   const matrix3dCss = computePerspectiveMatrix3d(quadW, quadH, quadPts);
   assert.ok(matrix3dCss && matrix3dCss.startsWith('matrix3d('), 'computePerspectiveMatrix3d must return valid CSS matrix3d');
-  assert.ok(quadPointsToClipPath(quadPts).startsWith('polygon('), 'quadPointsToClipPath must produce polygon()');
+  assert.ok(quadPointsToClipPath(quadPts).startsWith('polygon('), 'quadPointsToClipPath must produce polygon() when cornerRadius is 0');
+  assert.ok(
+    quadPointsToClipPath(quadPts, quadW, quadH, 0).startsWith('polygon('),
+    'quadPointsToClipPath with explicit 0 radius must remain polygon()'
+  );
+
+  // Proportional quad corner radius checks
+  assert.strictEqual(clampQuadCornerRadius(undefined), 0);
+  assert.strictEqual(clampQuadCornerRadius(-10), 0);
+  assert.strictEqual(clampQuadCornerRadius(80), 50);
+  assert.strictEqual(clampQuadCornerRadius(12.5), 12.5);
+
+  const trapPts = {
+    tl: { x: 0.25, y: 0 },
+    tr: { x: 0.75, y: 0 },
+    br: { x: 1, y: 1 },
+    bl: { x: 0, y: 1 }
+  };
+  const trapSegs = computeRoundedQuadGeometry(trapPts, 200, 200, 20);
+  // Top edge length = 100, bottom = 200, left/right = hypot(50, 200) ≈ 206.155
+  // Top corners tangentLength = 0.20 * min(100, 206.155) = 20; Bottom corners = 0.20 * min(200, 206.155) = 40
+  assert.ok(Math.abs(trapSegs[0].tangentLength - 20) < 1e-6, 'Top-left corner tangent must be 20% of top edge (20px)');
+  assert.ok(Math.abs(trapSegs[1].tangentLength - 20) < 1e-6, 'Top-right corner tangent must be 20% of top edge (20px)');
+  assert.ok(Math.abs(trapSegs[2].tangentLength - 40) < 1e-6, 'Bottom-right corner tangent must be 20% of bottom edge (40px)');
+  assert.ok(Math.abs(trapSegs[3].tangentLength - 40) < 1e-6, 'Bottom-left corner tangent must be 20% of bottom edge (40px)');
+  assert.ok(
+    trapSegs[0].tangentLength < trapSegs[3].tangentLength,
+    'Shorter side corners must have proportionally smaller rounding than longer side corners'
+  );
+
+  const trapSegsScaled = computeRoundedQuadGeometry(trapPts, 400, 400, 20);
+  assert.ok(
+    Math.abs(trapSegsScaled[0].tangentLength - trapSegs[0].tangentLength * 2) < 1e-6,
+    'Quad corner tangent length must scale proportionally with shape dimensions'
+  );
+
+  const roundedClipPath = quadPointsToClipPath(trapPts, 200, 200, 20);
+  assert.ok(roundedClipPath.startsWith('path("M '), 'Rounded quad clip-path must use CSS path()');
+  assert.ok(roundedClipPath.includes(' C '), 'Rounded quad clip-path must contain cubic Bezier curves');
+  const sharpSvgPath = quadPointsToSvgPath(trapPts, 200, 200, 0);
+  assert.ok(sharpSvgPath.startsWith('M ') && !sharpSvgPath.includes(' C '), '0% corner radius SVG path must have straight segments');
 
   const quadMaster = serializeCanvasToMaster(
     'Quad Master',
@@ -1112,6 +1155,7 @@ async function runLayoutAndBundleGeometryTests() {
         imageUrl: 'assets/sheet.png',
         quadPoints: quadPts,
         quadImageFit: true,
+        quadCornerRadius: 12,
         opacity: 1,
         borderRadius: 0,
         stroke: { enable: true, width: 4, color: '#ffffff' },
@@ -1125,6 +1169,8 @@ async function runLayoutAndBundleGeometryTests() {
   );
 
   const quadMasterParsed = parseYaml(stringifyYaml(quadMaster));
+  assert.strictEqual(quadMasterParsed.elements[0].quadCornerRadius, 12, 'quadCornerRadius must persist in master.yml');
+
   const quadOverride = {
     name: 'Tilted Override',
     elements: {
@@ -1132,7 +1178,8 @@ async function runLayoutAndBundleGeometryTests() {
         quadPoints: {
           tl: { x: 0.2, y: 0.15 }
         },
-        quadImageFit: false
+        quadImageFit: false,
+        quadCornerRadius: 25
       }
     }
   };
@@ -1142,6 +1189,23 @@ async function runLayoutAndBundleGeometryTests() {
   assert.strictEqual(resolvedSheet.quadPoints.tl.x, 0.2, 'Overridden quad corner tl.x must be merged');
   assert.strictEqual(resolvedSheet.quadPoints.br.x, 0.98, 'Unmodified quad corners must be preserved from master');
   assert.strictEqual(resolvedSheet.quadImageFit, false, 'quadImageFit override must be applied');
+  assert.strictEqual(resolvedSheet.quadCornerRadius, 25, 'quadCornerRadius override must be applied');
+
+  // Diff serialization for quadCornerRadius in override
+  const quadOverrideDiff = serializeCanvasToOverride(
+    { path: 'overrides/tilted.yml', slug: 'tilted', name: 'Tilted Override', config: { name: 'Tilted Override' } },
+    resolvedQuadOverride.background,
+    resolvedQuadOverride.elements,
+    resolvedQuadOverride.exportZone,
+    quadMasterParsed,
+    800,
+    600
+  );
+  assert.strictEqual(
+    quadOverrideDiff.elements.paper_sheet.quadCornerRadius,
+    25,
+    'serializeCanvasToOverride must capture quadCornerRadius diff'
+  );
 
   const sigQuad1 = computeCanvasSignature(
     resolvedQuadOverride.background,
@@ -1166,7 +1230,23 @@ async function runLayoutAndBundleGeometryTests() {
     'Quad'
   );
   assert.notStrictEqual(sigQuad1, sigQuad2, 'Moving a quad vertex must change canvas signature (dirty state)');
-  console.log('✔ Quadrilateral shape (homography 3D, vertices, quadImageFit & YAML cascade) verified');
+
+  const roundedQuadElements = [
+    {
+      ...resolvedSheet,
+      quadCornerRadius: 35
+    }
+  ];
+  const sigQuad3 = computeCanvasSignature(
+    resolvedQuadOverride.background,
+    roundedQuadElements,
+    resolvedQuadOverride.exportZone,
+    800,
+    600,
+    'Quad'
+  );
+  assert.notStrictEqual(sigQuad1, sigQuad3, 'Changing quadCornerRadius must change canvas signature (dirty state)');
+  console.log('✔ Quadrilateral shape (homography 3D, vertices, proportional corner radius, quadImageFit & YAML cascade) verified');
 
   // 18. Element copy/paste helper (intra-document & cross-master/override/variant)
   const existingSet = new Set(['hero_badge', 'hero_badge_copy']);
@@ -1330,6 +1410,139 @@ async function runLayoutAndBundleGeometryTests() {
     ['layer_a', 'bg_card', 'layer_b']
   );
   console.log('✔ Element z-order (elementOrder) persistence in Overrides and Variants verified');
+
+  // 20. Background image tile mode ('none' | 'repeat' | 'mirror') geometry & YAML cascade
+  assert.strictEqual(getMinImageScale('cover', 'none'), 1.0, 'Cover without tile must enforce min scale 1.0');
+  assert.strictEqual(getMinImageScale('contain', 'none'), 0.1, 'Contain without tile must allow down to 0.1');
+  assert.strictEqual(getMinImageScale('cover', 'repeat'), 0.01, 'Repeat tile mode must lift cover zoom constraint');
+  assert.strictEqual(getMinImageScale('cover', 'mirror'), 0.01, 'Mirror tile mode must lift cover zoom constraint');
+
+  const coverClamped = computeImageCropGeometry(1000, 500, 500, 500, 0.25, 0, 0, 'cover', 'none');
+  assert.strictEqual(coverClamped.renderW, 1000, 'Cover without tile must clamp scale up to 1.0');
+  assert.strictEqual(coverClamped.renderH, 1000);
+  assert.strictEqual(coverClamped.maxOffsetX, 0, 'Cover without tile must constrain horizontal pan');
+
+  const repeatZoomedOut = computeImageCropGeometry(1000, 500, 500, 500, 0.2, 350, -240, 'cover', 'repeat');
+  assert.strictEqual(repeatZoomedOut.renderW, 200, 'Repeat tile mode must allow zooming out freely below 100%');
+  assert.strictEqual(repeatZoomedOut.renderH, 200);
+  assert.strictEqual(repeatZoomedOut.maxOffsetX, Infinity, 'Repeat tile mode must allow unconstrained horizontal pan');
+  assert.strictEqual(repeatZoomedOut.maxOffsetY, Infinity, 'Repeat tile mode must allow unconstrained vertical pan');
+
+  const mirrorZoomedOut = computeImageCropGeometry(1000, 500, 500, 500, 0.05, -800, 600, 'cover', 'mirror');
+  assert.strictEqual(mirrorZoomedOut.renderW, 50, 'Mirror tile mode must allow zooming out freely down to 5%');
+  assert.strictEqual(mirrorZoomedOut.renderH, 50);
+  assert.strictEqual(mirrorZoomedOut.maxOffsetX, Infinity);
+  assert.strictEqual(mirrorZoomedOut.maxOffsetY, Infinity);
+
+  // Master without explicit imageTileMode defaults to 'none'
+  const tileBaseBg = {
+    type: 'image',
+    solidColor: '#ffffff',
+    color1: '#6366f1',
+    color2: '#ec4899',
+    angle: 135,
+    radialShape: 'circle',
+    radialColor1: '#f43f5e',
+    radialColor2: '#1e1b4b',
+    imageUrl: 'assets/pattern.png',
+    imageFit: 'cover',
+    imageOffsetX: 0,
+    imageOffsetY: 0,
+    imageScale: 1.0
+  };
+  const tileMaster = serializeCanvasToMaster(
+    'Tiled Background Master',
+    tileBaseBg,
+    [],
+    testMasterConfig.exportZone,
+    1000,
+    500
+  );
+  const resolvedTileMaster = resolveComposition(parseYaml(stringifyYaml(tileMaster)));
+  assert.strictEqual(
+    resolvedTileMaster.background.imageTileMode,
+    'none',
+    'Background imageTileMode must default to "none" when omitted in Master'
+  );
+
+  // Override with imageTileMode: 'none' should NOT produce a spurious diff against Master without imageTileMode
+  const noDiffTileOverride = serializeCanvasToOverride(
+    {
+      id: 'override_same_tile',
+      type: 'override',
+      path: 'overrides/same_tile.yml',
+      slug: 'same_tile',
+      name: 'Same Tile',
+      rawContent: '',
+      config: { name: 'Same Tile' }
+    },
+    { ...tileBaseBg, imageTileMode: 'none' },
+    [],
+    testMasterConfig.exportZone,
+    tileMaster
+  );
+  assert.strictEqual(
+    noDiffTileOverride.background,
+    undefined,
+    'Equivalent imageTileMode "none" vs undefined must not emit a spurious background diff'
+  );
+
+  // Override switches to 'repeat' + zoomed-out scale 0.25
+  const repeatOverride = serializeCanvasToOverride(
+    {
+      id: 'override_repeat',
+      type: 'override',
+      path: 'overrides/repeat.yml',
+      slug: 'repeat',
+      name: 'Repeat Pattern',
+      rawContent: '',
+      config: { name: 'Repeat Pattern' }
+    },
+    { ...tileBaseBg, imageTileMode: 'repeat', imageScale: 0.25, imageOffsetX: 40, imageOffsetY: -20 },
+    [],
+    testMasterConfig.exportZone,
+    tileMaster
+  );
+  assert.strictEqual(repeatOverride.background.imageTileMode, 'repeat');
+  assert.strictEqual(repeatOverride.background.imageScale, 0.25);
+
+  const parsedRepeatOverride = parseYaml(stringifyYaml(repeatOverride));
+  const resolvedRepeat = resolveComposition(tileMaster, parsedRepeatOverride);
+  assert.strictEqual(resolvedRepeat.background.imageTileMode, 'repeat');
+  assert.strictEqual(resolvedRepeat.background.imageScale, 0.25);
+  assert.strictEqual(resolvedRepeat.background.imageOffsetX, 40);
+
+  // Variant overrides to 'mirror' + zoomed-out scale 0.1
+  const mirrorVariant = serializeCanvasToVariant(
+    {
+      id: 'variant_fr_repeat',
+      type: 'variant',
+      path: 'variants/fr/repeat.yml',
+      slug: 'repeat',
+      lang: 'fr',
+      name: 'FR Mirror',
+      rawContent: '',
+      config: { name: 'FR Mirror' }
+    },
+    [],
+    tileMaster,
+    parsedRepeatOverride,
+    { ...tileBaseBg, imageTileMode: 'mirror', imageScale: 0.1, imageOffsetX: 40, imageOffsetY: -20 },
+    testMasterConfig.exportZone
+  );
+  assert.strictEqual(mirrorVariant.background.imageTileMode, 'mirror');
+  assert.strictEqual(mirrorVariant.background.imageScale, 0.1);
+  assert.strictEqual(
+    mirrorVariant.background.imageOffsetX,
+    undefined,
+    'Unchanged imageOffsetX from parent override must be omitted from variant diff'
+  );
+
+  const resolvedMirror = resolveComposition(tileMaster, parsedRepeatOverride, parseYaml(stringifyYaml(mirrorVariant)));
+  assert.strictEqual(resolvedMirror.background.imageTileMode, 'mirror');
+  assert.strictEqual(resolvedMirror.background.imageScale, 0.1);
+  assert.strictEqual(resolvedMirror.background.imageOffsetX, 40);
+  console.log('✔ Background image tile mode (none/repeat/mirror, free zoom-out & YAML cascade) verified');
 }
 
 await runLayoutAndBundleGeometryTests();

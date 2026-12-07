@@ -158,6 +158,7 @@ export function computeCanvasSignature(
               }
             : undefined,
           quadImageFit: s.quadImageFit,
+          quadCornerRadius: s.quadCornerRadius || 0,
           stroke: s.stroke ? { ...s.stroke } : undefined,
           glow: s.glow ? { ...s.glow } : undefined,
           shadow: s.shadow ? { ...s.shadow } : undefined

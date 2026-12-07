@@ -44,7 +44,161 @@ export function getEffectiveQuadPoints(quadPoints?: Partial<QuadPoints>): QuadPo
   };
 }
 
-export function quadPointsToClipPath(quadPoints: QuadPoints): string {
+export const MAX_QUAD_CORNER_RADIUS = 50;
+
+export interface QuadCornerSegment {
+  vertex: QuadPoint;
+  start: QuadPoint;
+  cp1: QuadPoint;
+  cp2: QuadPoint;
+  end: QuadPoint;
+  tangentLength: number;
+}
+
+export function clampQuadCornerRadius(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.round(Math.min(MAX_QUAD_CORNER_RADIUS, value) * 100) / 100;
+}
+
+function fmtSvgNum(value: number): string {
+  if (Math.abs(value) < 1e-6) return '0';
+  return Number(value.toFixed(2)).toString();
+}
+
+/**
+ * Calcule pour chacun des 4 sommets (tl, tr, br, bl) le segment d'arrondi proportionnel
+ * aux longueurs des deux côtés adjacents : d_i = (cornerRadiusPercent / 100) * min(L_in, L_out).
+ * Comme cornerRadiusPercent ∈ [0, 50], d_i <= 0.5 * L pour chaque côté adjacent, garantissant
+ * l'absence de chevauchement ou d'auto-intersection sur tout quadrilatère convexe.
+ * Chaque coin est tracé par une courbe de Bézier cubique approximant exactement l'arc circulaire
+ * tangent aux deux côtés (k = (4/3) * sin(θ/2) / (1 + sin(θ/2))).
+ */
+export function computeRoundedQuadGeometry(
+  quadPoints: QuadPoints,
+  width: number,
+  height: number,
+  cornerRadiusPercent: number = 0
+): QuadCornerSegment[] {
+  const ratio = clampQuadCornerRadius(cornerRadiusPercent) / 100;
+  const pts: QuadPoint[] = [
+    { x: quadPoints.tl.x * width, y: quadPoints.tl.y * height },
+    { x: quadPoints.tr.x * width, y: quadPoints.tr.y * height },
+    { x: quadPoints.br.x * width, y: quadPoints.br.y * height },
+    { x: quadPoints.bl.x * width, y: quadPoints.bl.y * height }
+  ];
+
+  return pts.map((p, i) => {
+    const prev = pts[(i + 3) % 4];
+    const next = pts[(i + 1) % 4];
+
+    const inDx = prev.x - p.x;
+    const inDy = prev.y - p.y;
+    const outDx = next.x - p.x;
+    const outDy = next.y - p.y;
+
+    const lenIn = Math.hypot(inDx, inDy);
+    const lenOut = Math.hypot(outDx, outDy);
+
+    if (ratio <= 0 || lenIn < 1e-6 || lenOut < 1e-6) {
+      return {
+        vertex: p,
+        start: p,
+        cp1: p,
+        cp2: p,
+        end: p,
+        tangentLength: 0
+      };
+    }
+
+    const ux = inDx / lenIn;
+    const uy = inDy / lenIn;
+    const vx = outDx / lenOut;
+    const vy = outDy / lenOut;
+
+    const tangentLength = ratio * Math.min(lenIn, lenOut);
+
+    const start: QuadPoint = {
+      x: p.x + ux * tangentLength,
+      y: p.y + uy * tangentLength
+    };
+    const end: QuadPoint = {
+      x: p.x + vx * tangentLength,
+      y: p.y + vy * tangentLength
+    };
+
+    const dot = Math.max(-1, Math.min(1, ux * vx + uy * vy));
+    const sinHalfTheta = Math.sqrt(Math.max(0, (1 - dot) / 2));
+    const k = (4 / 3) * (sinHalfTheta / (1 + sinHalfTheta));
+
+    const cp1: QuadPoint = {
+      x: start.x + k * (p.x - start.x),
+      y: start.y + k * (p.y - start.y)
+    };
+    const cp2: QuadPoint = {
+      x: end.x + k * (p.x - end.x),
+      y: end.y + k * (p.y - end.y)
+    };
+
+    return {
+      vertex: p,
+      start,
+      cp1,
+      cp2,
+      end,
+      tangentLength
+    };
+  });
+}
+
+/**
+ * Génère un attribut `d` SVG (en pixels dans le repère 0..width x 0..height)
+ * pour un quadrilatère avec arrondi optionnel proportionnel aux longueurs de côtés.
+ */
+export function quadPointsToSvgPath(
+  quadPoints: QuadPoints,
+  width: number,
+  height: number,
+  cornerRadiusPercent: number = 0
+): string {
+  const clamped = clampQuadCornerRadius(cornerRadiusPercent);
+  const { tl, tr, br, bl } = quadPoints;
+
+  if (clamped <= 0) {
+    const pts: QuadPoint[] = [tl, tr, br, bl];
+    return (
+      pts
+        .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${fmtSvgNum(p.x * width)} ${fmtSvgNum(p.y * height)}`)
+        .join(' ') + ' Z'
+    );
+  }
+
+  const segments = computeRoundedQuadGeometry(quadPoints, width, height, clamped);
+  const parts: string[] = [];
+
+  segments.forEach((seg, idx) => {
+    const cmd = idx === 0 ? 'M' : 'L';
+    parts.push(`${cmd} ${fmtSvgNum(seg.start.x)} ${fmtSvgNum(seg.start.y)}`);
+    if (seg.tangentLength > 1e-6) {
+      parts.push(
+        `C ${fmtSvgNum(seg.cp1.x)} ${fmtSvgNum(seg.cp1.y)} ${fmtSvgNum(seg.cp2.x)} ${fmtSvgNum(seg.cp2.y)} ${fmtSvgNum(seg.end.x)} ${fmtSvgNum(seg.end.y)}`
+      );
+    }
+  });
+
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+export function quadPointsToClipPath(
+  quadPoints: QuadPoints,
+  width?: number,
+  height?: number,
+  cornerRadiusPercent: number = 0
+): string {
+  const clamped = clampQuadCornerRadius(cornerRadiusPercent);
+  if (clamped > 0 && width && height && width > 0 && height > 0) {
+    return `path("${quadPointsToSvgPath(quadPoints, width, height, clamped)}")`;
+  }
   const { tl, tr, br, bl } = quadPoints;
   const pct = (v: number) => `${Math.round(v * 10000) / 100}%`;
   return `polygon(${pct(tl.x)} ${pct(tl.y)}, ${pct(tr.x)} ${pct(tr.y)}, ${pct(br.x)} ${pct(br.y)}, ${pct(bl.x)} ${pct(bl.y)})`;

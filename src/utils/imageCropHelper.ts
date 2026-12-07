@@ -1,7 +1,10 @@
 /**
  * Helper de calcul géométrique et d'amortissement élastique pour l'ajustement (Crop / Pan & Zoom)
- * d'images en mode "Remplir" (Cover) ou "Ajuster" (Contain) dans un conteneur (Arrière-plan de scène ou Forme).
+ * d'images en mode "Remplir" (Cover), "Ajuster" (Contain) ou en répétition infinie (Repeat / Mirror)
+ * dans un conteneur (Arrière-plan de scène ou Forme).
  */
+
+import type { BackgroundTileMode } from '../types';
 
 export interface ImageCropGeometry {
   baseW: number;
@@ -17,6 +20,20 @@ export interface ImageCropGeometry {
 }
 
 /**
+ * Retourne le facteur de zoom minimal autorisé selon le mode d'ajustement et le mode de répétition.
+ * En mode répétition ('repeat' | 'mirror'), le motif couvre infiniment la scène : aucune contrainte cover.
+ */
+export function getMinImageScale(
+  imageFit: 'cover' | 'contain' | 'auto' = 'cover',
+  imageTileMode: BackgroundTileMode = 'none'
+): number {
+  if (imageTileMode === 'repeat' || imageTileMode === 'mirror') {
+    return 0.01;
+  }
+  return imageFit === 'cover' ? 1.0 : 0.1;
+}
+
+/**
  * Calcule la géométrie d'affichage de l'image dans un conteneur donné.
  */
 export function computeImageCropGeometry(
@@ -27,10 +44,12 @@ export function computeImageCropGeometry(
   imageScale: number = 1.0,
   imageOffsetX: number = 0,
   imageOffsetY: number = 0,
-  imageFit: 'cover' | 'contain' | 'auto' = 'cover'
+  imageFit: 'cover' | 'contain' | 'auto' = 'cover',
+  imageTileMode: BackgroundTileMode = 'none'
 ): ImageCropGeometry {
   const safeNatW = naturalW > 0 ? naturalW : containerW;
   const safeNatH = naturalH > 0 ? naturalH : containerH;
+  const isTiled = imageTileMode === 'repeat' || imageTileMode === 'mirror';
 
   let baseScale: number;
   if (imageFit === 'contain') {
@@ -40,26 +59,36 @@ export function computeImageCropGeometry(
     baseScale = Math.max(containerW / safeNatW, containerH / safeNatH);
   }
 
-  // En mode cover, le zoom ne peut jamais descendre sous 1.0 (doit toujours recouvrir le conteneur)
-  const effectiveZoom = imageFit === 'cover' ? Math.max(1.0, imageScale) : Math.max(0.1, imageScale);
+  // En mode cover non répété, le zoom ne peut jamais descendre sous 1.0 (doit toujours recouvrir le conteneur).
+  // En mode repeat/mirror, le motif couvre l'infini : on peut dézoomer librement jusqu'à 1%.
+  const minScale = getMinImageScale(imageFit, imageTileMode);
+  const effectiveZoom = Math.max(minScale, imageScale);
 
   const baseW = safeNatW * baseScale;
   const baseH = safeNatH * baseScale;
 
-  // En mode cover, arrondir au supérieur garantit qu'aucun écart sub-pixel n'apparaît sur les bords
-  const renderW = imageFit === 'cover' ? Math.ceil(baseW * effectiveZoom) : Math.round(baseW * effectiveZoom);
-  const renderH = imageFit === 'cover' ? Math.ceil(baseH * effectiveZoom) : Math.round(baseH * effectiveZoom);
+  // En mode cover non répété, arrondir au supérieur garantit qu'aucun écart sub-pixel n'apparaît sur les bords.
+  // En mode répété, borne minimale de 2px par tuile pour garantir un pavage propre sans boucle dégénérée.
+  const renderW = isTiled
+    ? Math.max(2, Math.round(baseW * effectiveZoom))
+    : imageFit === 'cover'
+      ? Math.ceil(baseW * effectiveZoom)
+      : Math.round(baseW * effectiveZoom);
+  const renderH = isTiled
+    ? Math.max(2, Math.round(baseH * effectiveZoom))
+    : imageFit === 'cover'
+      ? Math.ceil(baseH * effectiveZoom)
+      : Math.round(baseH * effectiveZoom);
 
   // Position centrée par défaut
   const centerLeft = (containerW - renderW) / 2;
   const centerTop = (containerH - renderH) / 2;
 
-  // En mode cover, les limites de décalage strictes pour qu'aucun bord ne découvre le conteneur :
+  // En mode cover non répété, les limites de décalage strictes pour qu'aucun bord ne découvre le conteneur :
   // actualLeft doit être entre [containerW - renderW, 0].
-  // Comme actualLeft = centerLeft + offsetX, et centerLeft = (containerW - renderW)/2,
-  // offsetX doit être entre [-(renderW - containerW)/2, (renderW - containerW)/2].
-  const maxOffsetX = imageFit === 'cover' ? Math.max(0, (renderW - containerW) / 2) : Infinity;
-  const maxOffsetY = imageFit === 'cover' ? Math.max(0, (renderH - containerH) / 2) : Infinity;
+  // En mode repeat/mirror, le pavage infini couvre toujours toute la surface : aucune contrainte de déplacement.
+  const maxOffsetX = !isTiled && imageFit === 'cover' ? Math.max(0, (renderW - containerW) / 2) : Infinity;
+  const maxOffsetY = !isTiled && imageFit === 'cover' ? Math.max(0, (renderH - containerH) / 2) : Infinity;
 
   const currentLeft = centerLeft + imageOffsetX;
   const currentTop = centerTop + imageOffsetY;

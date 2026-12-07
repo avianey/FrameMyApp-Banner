@@ -211,6 +211,7 @@ const initialBackground: BackgroundConfig = {
   radialColor2: 'rgba(30, 27, 75, 1)',
   imageUrl: '',
   imageFit: 'cover',
+  imageTileMode: 'none',
   imageOffsetX: 0,
   imageOffsetY: 0,
   imageScale: 1.0,

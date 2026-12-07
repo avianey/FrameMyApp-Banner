@@ -8,6 +8,8 @@ import { resolveAsset } from '../../utils/templateEngine';
 import {
   DEFAULT_QUAD_POINTS,
   INITIAL_QUAD_PERSPECTIVE_POINTS,
+  MAX_QUAD_CORNER_RADIUS,
+  clampQuadCornerRadius,
   getEffectiveQuadPoints,
   isConvexQuad
 } from '../../utils/quadHelper';
@@ -240,6 +242,45 @@ export const ShapeControls: React.FC<ShapeControlsProps> = ({ element }) => {
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="pt-2.5 border-t border-m3-sys-outlineVariant/25 space-y-1.5">
+              {(() => {
+                const quadCornerRadius = clampQuadCornerRadius(element.quadCornerRadius);
+                return (
+                  <>
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span>Arrondi des angles</span>
+                      <span className="font-mono text-m3-sys-primary font-semibold">
+                        {Number.isInteger(quadCornerRadius)
+                          ? `${quadCornerRadius}%`
+                          : `${quadCornerRadius.toFixed(1)}%`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max={MAX_QUAD_CORNER_RADIUS}
+                      step="0.5"
+                      value={quadCornerRadius}
+                      onChange={e =>
+                        handleUpdate({
+                          quadCornerRadius: clampQuadCornerRadius(parseFloat(e.target.value))
+                        })
+                      }
+                      className="w-full accent-m3-sys-primary cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[10px] text-m3-sys-outline">
+                      <span>Vif (0%)</span>
+                      <span>Doux (15%)</span>
+                      <span>Max (50%)</span>
+                    </div>
+                    <p className="text-[10px] text-m3-sys-onSurfaceVariant/75 leading-snug">
+                      Proportionnel à la longueur des côtés adjacents à chaque angle.
+                    </p>
+                  </>
+                );
+              })()}
             </div>
 
             <p className="text-[10px] text-m3-sys-onSurfaceVariant/75 italic">

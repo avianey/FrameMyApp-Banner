@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useEditor } from '../../context/EditorContext';
-import { BackgroundType } from '../../types';
+import { BackgroundTileMode, BackgroundType } from '../../types';
 import { ColorAlphaPicker } from '../common/ColorAlphaPicker';
 import { ImageUploadField } from '../common/ImageUploadField';
 import { assetManager } from '../../utils/assetManager';
 import { resolveAsset } from '../../utils/templateEngine';
+import { computeImageCropGeometry, clampImageOffset, getMinImageScale } from '../../utils/imageCropHelper';
 
 interface CanvasPreset {
   id: string;
@@ -160,6 +161,56 @@ export const BackgroundControls: React.FC = () => {
 
   const handleTypeChange = (type: BackgroundType) => {
     setBackground({ type });
+  };
+
+  const activeTileMode: BackgroundTileMode = background.imageTileMode || 'none';
+  const isTiled = activeTileMode === 'repeat' || activeTileMode === 'mirror';
+  const minBgScale = getMinImageScale(background.imageFit || 'cover', activeTileMode);
+
+  const applyClampedBgTransform = (
+    nextFit: 'cover' | 'contain' | 'auto',
+    nextTileMode: BackgroundTileMode,
+    requestedScale: number
+  ) => {
+    const minScale = getMinImageScale(nextFit, nextTileMode);
+    const nextScale = Math.round(Math.max(minScale, Math.min(5.0, requestedScale)) * 1000) / 1000;
+    const geom = computeImageCropGeometry(
+      canvasWidth,
+      canvasHeight,
+      background.imageNaturalWidth || 0,
+      background.imageNaturalHeight || 0,
+      nextScale,
+      background.imageOffsetX || 0,
+      background.imageOffsetY || 0,
+      nextFit,
+      nextTileMode
+    );
+    const clamped = clampImageOffset(
+      background.imageOffsetX || 0,
+      background.imageOffsetY || 0,
+      geom.maxOffsetX,
+      geom.maxOffsetY
+    );
+    setBackground({
+      imageFit: nextFit,
+      imageTileMode: nextTileMode,
+      imageScale: nextScale,
+      imageOffsetX: clamped.offsetX,
+      imageOffsetY: clamped.offsetY
+    });
+  };
+
+  const handleImageFitChange = (nextFit: 'cover' | 'contain') => {
+    applyClampedBgTransform(nextFit, activeTileMode, background.imageScale || 1.0);
+  };
+
+  const handleTileModeChange = (nextTileMode: BackgroundTileMode) => {
+    applyClampedBgTransform(background.imageFit || 'cover', nextTileMode, background.imageScale || 1.0);
+  };
+
+  const handleZoomSliderChange = (percentValue: number) => {
+    const requestedScale = Math.max(minBgScale, Math.min(5.0, percentValue / 100));
+    applyClampedBgTransform(background.imageFit || 'cover', activeTileMode, requestedScale);
   };
 
   return (
@@ -428,7 +479,7 @@ export const BackgroundControls: React.FC = () => {
               </label>
               <div className="grid grid-cols-2 gap-1 bg-m3-sys-surfaceContainerHighest p-1 rounded-xl">
                 <button
-                  onClick={() => setBackground({ imageFit: 'cover' })}
+                  onClick={() => handleImageFitChange('cover')}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium cursor-pointer transition-all ${
                     background.imageFit !== 'contain'
                       ? 'bg-m3-sys-primary text-white shadow-sm font-bold'
@@ -438,7 +489,7 @@ export const BackgroundControls: React.FC = () => {
                   Remplir (100%)
                 </button>
                 <button
-                  onClick={() => setBackground({ imageFit: 'contain' })}
+                  onClick={() => handleImageFitChange('contain')}
                   className={`py-1.5 px-2 rounded-lg text-xs font-medium cursor-pointer transition-all ${
                     background.imageFit === 'contain'
                       ? 'bg-m3-sys-primary text-white shadow-sm font-bold'
@@ -448,6 +499,40 @@ export const BackgroundControls: React.FC = () => {
                   Ajuster (Contenir)
                 </button>
               </div>
+            </div>
+
+            {/* Répétition du motif (Tile mode) */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-m3-sys-onSurfaceVariant">
+                Répétition du motif (Tile mode)
+              </label>
+              <div className="grid grid-cols-3 gap-1 bg-m3-sys-surfaceContainerHighest p-1 rounded-xl">
+                {(
+                  [
+                    { id: 'none', label: 'Aucun' },
+                    { id: 'repeat', label: 'Répéter' },
+                    { id: 'mirror', label: 'Miroir' }
+                  ] as { id: BackgroundTileMode; label: string }[]
+                ).map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => handleTileModeChange(option.id)}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-medium cursor-pointer transition-all ${
+                      activeTileMode === option.id
+                        ? 'bg-m3-sys-primary text-white shadow-sm font-bold'
+                        : 'text-m3-sys-onSurface hover:bg-m3-sys-surfaceContainer'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {isTiled && (
+                <p className="text-[10px] text-m3-sys-onSurfaceVariant/80 leading-snug">
+                  Répétition infinie active : dézoom libre sans limite de couverture.
+                </p>
+              )}
             </div>
 
               {/* Bouton de recadrage interactif */}
@@ -470,17 +555,33 @@ export const BackgroundControls: React.FC = () => {
                   <span>{editingImageElementId === 'background' ? 'Terminer le recadrage' : 'Ajuster / Déplacer l\'image'}</span>
                 </button>
 
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-m3-sys-onSurfaceVariant">
-                    Zoom de l'image : {Math.round((background.imageScale || 1.0) * 100)}%
-                  </span>
-                  <button
-                    onClick={() => setBackground({ imageOffsetX: 0, imageOffsetY: 0, imageScale: 1.0 })}
-                    title="Réinitialiser le centrage et le zoom de l'image"
-                    className="text-[10px] text-indigo-400 hover:underline cursor-pointer"
-                  >
-                    Recentrer
-                  </button>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-m3-sys-onSurfaceVariant">
+                      Zoom de l'image : {Math.round(Math.max(minBgScale, background.imageScale || 1.0) * 100)}%
+                    </span>
+                    <button
+                      onClick={() => setBackground({ imageOffsetX: 0, imageOffsetY: 0, imageScale: 1.0 })}
+                      title="Réinitialiser le centrage et le zoom de l'image"
+                      className="text-[10px] text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      Recentrer
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={Math.round(minBgScale * 100)}
+                    max={500}
+                    step={1}
+                    value={Math.round(Math.max(minBgScale, background.imageScale || 1.0) * 100)}
+                    onChange={e => handleZoomSliderChange(parseInt(e.target.value, 10) || Math.round(minBgScale * 100))}
+                    className="w-full accent-m3-sys-primary cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-m3-sys-outline font-mono">
+                    <span>{Math.round(minBgScale * 100)}%</span>
+                    <span>{minBgScale >= 1 ? '300%' : '250%'}</span>
+                    <span>500%</span>
+                  </div>
                 </div>
 
                 <p className="text-[10px] text-m3-sys-onSurfaceVariant/70 italic text-center">

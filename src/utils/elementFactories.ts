@@ -63,7 +63,8 @@ export function createShapeElement(shapeType: ShapeType = 'rounded-rect', count:
             br: { ...INITIAL_QUAD_PERSPECTIVE_POINTS.br },
             bl: { ...INITIAL_QUAD_PERSPECTIVE_POINTS.bl }
           },
-          quadImageFit: true
+          quadImageFit: true,
+          quadCornerRadius: 0
         }
       : {}),
     opacity: 1,

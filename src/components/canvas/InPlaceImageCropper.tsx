@@ -1,13 +1,25 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { computeImageCropGeometry, clampImageOffset, applyRubberBandOffset } from '../../utils/imageCropHelper';
+import {
+  computeImageCropGeometry,
+  clampImageOffset,
+  applyRubberBandOffset,
+  getMinImageScale
+} from '../../utils/imageCropHelper';
 import { renderZoomBlur } from '../../utils/zoomBlurHelper';
+import {
+  renderTiledImage,
+  computeTiledCanvasDpr,
+  TilePatternCacheEntry
+} from '../../utils/tileRenderHelper';
+import type { BackgroundTileMode } from '../../types';
 
 export interface InPlaceImageCropperProps {
   containerWidth: number;
   containerHeight: number;
   imageUrl: string;
   imageFit?: 'cover' | 'contain' | 'auto';
+  imageTileMode?: BackgroundTileMode;
   imageScale?: number;
   imageOffsetX?: number;
   imageOffsetY?: number;
@@ -42,6 +54,7 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
   containerHeight,
   imageUrl,
   imageFit = 'cover',
+  imageTileMode = 'none',
   imageScale = 1.0,
   imageOffsetX = 0,
   imageOffsetY = 0,
@@ -73,6 +86,24 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
   const dragStartRef = useRef<{ startX: number; startY: number; initX: number; initY: number } | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const tiledCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const patternCacheRef = useRef<TilePatternCacheEntry | null>(null);
+
+  const isTiled = imageTileMode === 'repeat' || imageTileMode === 'mirror';
+  const tiledDpr = isTiled ? computeTiledCanvasDpr(containerWidth, containerHeight) : 1;
+  const tiledCanvasW = Math.max(1, Math.round(containerWidth * tiledDpr));
+  const tiledCanvasH = Math.max(1, Math.round(containerHeight * tiledDpr));
+
+  // Libère le canvas super-tuile en cache lors du démontage
+  useEffect(() => {
+    return () => {
+      if (patternCacheRef.current) {
+        patternCacheRef.current.canvas.width = 0;
+        patternCacheRef.current.canvas.height = 0;
+        patternCacheRef.current = null;
+      }
+    };
+  }, []);
 
   // Sync natural dimensions if prop changes or on image load / complete
   useEffect(() => {
@@ -114,7 +145,8 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
     (imgRef.current && imgRef.current.naturalHeight > 0 ? imgRef.current.naturalHeight : 0) ||
     natHeight;
 
-  const currentScale = Math.max(imageFit === 'cover' ? 1.0 : 0.1, imageScale);
+  const minAllowedScale = getMinImageScale(imageFit, imageTileMode);
+  const currentScale = Math.max(minAllowedScale, imageScale);
 
   // Calcul géométrique avec préservation stricte du ratio d'aspect
   const geom = computeImageCropGeometry(
@@ -125,7 +157,8 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
     currentScale,
     dragOffset.x,
     dragOffset.y,
-    imageFit
+    imageFit,
+    imageTileMode
   );
 
   const imgLeft = geom.centerLeft + dragOffset.x;
@@ -133,6 +166,45 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
 
   const effectiveCenterX = zoomBlurCenterX ?? containerWidth / 2;
   const effectiveCenterY = zoomBlurCenterY ?? containerHeight / 2;
+
+  const drawTiledImage = useCallback(() => {
+    if (!isTiled || !tiledCanvasRef.current) return;
+    const canvas = tiledCanvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const img = imgRef.current;
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+
+    renderTiledImage({
+      ctx,
+      source: img,
+      tileX: imgLeft,
+      tileY: imgTop,
+      tileW: geom.renderW,
+      tileH: geom.renderH,
+      targetWidth: containerWidth,
+      targetHeight: containerHeight,
+      tileMode: imageTileMode as Exclude<BackgroundTileMode, 'none'>,
+      dpr: tiledDpr,
+      patternCache: patternCacheRef
+    });
+  }, [
+    isTiled,
+    imageTileMode,
+    imageUrl,
+    imgLeft,
+    imgTop,
+    geom.renderW,
+    geom.renderH,
+    containerWidth,
+    containerHeight,
+    tiledDpr
+  ]);
+
+  useEffect(() => {
+    drawTiledImage();
+  }, [drawTiledImage]);
 
   const drawZoomBlur = useCallback(() => {
     if (!zoomBlurEnable || !canvasRef.current) return;
@@ -142,6 +214,45 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
 
     const img = imgRef.current;
     if (!img || !img.complete || img.naturalWidth === 0) return;
+
+    if (isTiled) {
+      const offscreen = document.createElement('canvas');
+      offscreen.width = Math.max(1, Math.round(containerWidth));
+      offscreen.height = Math.max(1, Math.round(containerHeight));
+      const offCtx = offscreen.getContext('2d');
+      if (offCtx) {
+        renderTiledImage({
+          ctx: offCtx,
+          source: img,
+          tileX: imgLeft,
+          tileY: imgTop,
+          tileW: geom.renderW,
+          tileH: geom.renderH,
+          targetWidth: containerWidth,
+          targetHeight: containerHeight,
+          tileMode: imageTileMode as Exclude<BackgroundTileMode, 'none'>,
+          dpr: 1
+        });
+
+        renderZoomBlur({
+          ctx,
+          source: offscreen,
+          sourceX: 0,
+          sourceY: 0,
+          sourceW: containerWidth,
+          sourceH: containerHeight,
+          centerX: effectiveCenterX,
+          centerY: effectiveCenterY,
+          intensity: zoomBlurIntensity,
+          gaussianBlur: imageBlur && imageBlur > 0 ? imageBlur : 0,
+          targetWidth: containerWidth,
+          targetHeight: containerHeight
+        });
+      }
+      offscreen.width = 0;
+      offscreen.height = 0;
+      return;
+    }
 
     renderZoomBlur({
       ctx,
@@ -159,6 +270,9 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
     });
   }, [
     zoomBlurEnable,
+    isTiled,
+    imageTileMode,
+    imageUrl,
     effectiveCenterX,
     effectiveCenterY,
     zoomBlurIntensity,
@@ -186,6 +300,9 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
       if (imageNaturalWidth !== nw || imageNaturalHeight !== nh) {
         onUpdate({ imageNaturalWidth: nw, imageNaturalHeight: nh });
       }
+    }
+    if (isTiled) {
+      drawTiledImage();
     }
     if (zoomBlurEnable) {
       setTimeout(drawZoomBlur, 10);
@@ -318,7 +435,8 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
       const baseW = safeNatW * baseScale;
       const baseH = safeNatH * baseScale;
 
-      const currentEffectiveScale = Math.max(imageFit === 'cover' ? 1.0 : 0.1, imageScale);
+      const minScale = getMinImageScale(imageFit, imageTileMode);
+      const currentEffectiveScale = Math.max(minScale, imageScale);
       const currentRenderW = baseW * currentEffectiveScale;
       const currentRenderH = baseH * currentEffectiveScale;
       const currentCenterLeft = (containerWidth - currentRenderW) / 2;
@@ -330,10 +448,9 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
       const fractionX = currentRenderW > 0 ? (localCursorX - currentImgLeft) / currentRenderW : 0.5;
       const fractionY = currentRenderH > 0 ? (localCursorY - currentImgTop) / currentRenderH : 0.5;
 
-      // Facteur de zoom
+      // Facteur de zoom (arrondi au millième pour éviter tout blocage sur les faibles zooms en mode répété)
       const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
-      const minScale = imageFit === 'cover' ? 1.0 : 0.1;
-      const nextScale = Math.round(Math.max(minScale, Math.min(5.0, currentEffectiveScale * zoomFactor)) * 100) / 100;
+      const nextScale = Math.round(Math.max(minScale, Math.min(5.0, currentEffectiveScale * zoomFactor)) * 1000) / 1000;
 
       // Nouvelle taille de rendu
       const newRenderW = baseW * nextScale;
@@ -348,14 +465,14 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
       const targetOffsetX = targetImgLeft - newCenterLeft;
       const targetOffsetY = targetImgTop - newCenterTop;
 
-      // Bornage strict pour que l'image recouvre toujours intégralement le conteneur
-      const maxOffsetX = imageFit === 'cover' ? Math.max(0, (newRenderW - containerWidth) / 2) : Infinity;
-      const maxOffsetY = imageFit === 'cover' ? Math.max(0, (newRenderH - containerHeight) / 2) : Infinity;
+      // Bornage strict uniquement en mode cover non répété
+      const maxOffsetX = !isTiled && imageFit === 'cover' ? Math.max(0, (newRenderW - containerWidth) / 2) : Infinity;
+      const maxOffsetY = !isTiled && imageFit === 'cover' ? Math.max(0, (newRenderH - containerHeight) / 2) : Infinity;
 
       const clamped = clampImageOffset(targetOffsetX, targetOffsetY, maxOffsetX, maxOffsetY);
 
       // Si le bord a été réajusté pour éviter un trou, retour élastique fluide
-      if (clamped.offsetX !== targetOffsetX || clamped.offsetY !== targetOffsetY || nextScale === minScale) {
+      if (clamped.offsetX !== targetOffsetX || clamped.offsetY !== targetOffsetY || (!isTiled && nextScale === minScale)) {
         setIsSpringing(true);
         setDragOffset({ x: clamped.offsetX, y: clamped.offsetY });
         setTimeout(() => setIsSpringing(false), 250);
@@ -374,7 +491,7 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
     return () => {
       el.removeEventListener('wheel', onWheel);
     };
-  }, [isEditing, canvasZoom, containerWidth, containerHeight, natWidth, natHeight, imageFit, imageScale, dragOffset, onUpdate]);
+  }, [isEditing, canvasZoom, containerWidth, containerHeight, effectiveNatW, effectiveNatH, imageFit, imageTileMode, isTiled, imageScale, dragOffset, onUpdate]);
 
   return (
     <div
@@ -391,7 +508,7 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
         clipPath
       }}
     >
-      {/* Élément d'image rendu avec positionnement absolu */}
+      {/* Élément d'image rendu avec positionnement absolu (masqué si pavage ou flou cinétique actif) */}
       <img
         ref={imgRef}
         src={imageUrl}
@@ -400,9 +517,9 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
         crossOrigin="anonymous"
         onLoad={handleImageLoad}
         data-image-blur={imageBlur && imageBlur > 0 ? imageBlur : undefined}
-        className={zoomBlurEnable ? 'hidden' : 'absolute max-w-none max-h-none select-none pointer-events-none'}
+        className={zoomBlurEnable || isTiled ? 'hidden' : 'absolute max-w-none max-h-none select-none pointer-events-none'}
         style={
-          !zoomBlurEnable
+          !zoomBlurEnable && !isTiled
             ? {
                 width: `${geom.renderW}px`,
                 height: `${geom.renderH}px`,
@@ -419,7 +536,27 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
         }
       />
 
-      {/* Rendu dynamique du flou de zoom cinétique sur Canvas (compatible html2canvas) */}
+      {/* Rendu du motif répété (repeat / mirror) sur Canvas haute résolution */}
+      {isTiled && (!zoomBlurEnable || isEditing) && (
+        <canvas
+          ref={tiledCanvasRef}
+          data-canvas-id="background-tiled"
+          data-tile-mode={imageTileMode}
+          width={tiledCanvasW}
+          height={tiledCanvasH}
+          className={`absolute inset-0 w-full h-full select-none pointer-events-none ${
+            zoomBlurEnable ? 'opacity-40 z-[1]' : ''
+          }`}
+          style={{
+            width: '100%',
+            height: '100%',
+            filter: !zoomBlurEnable && imageBlur && imageBlur > 0 ? `blur(${imageBlur}px)` : undefined,
+            transform: !zoomBlurEnable && imageBlur && imageBlur > 0 ? 'scale(1.04)' : undefined
+          }}
+        />
+      )}
+
+      {/* Rendu dynamique du flou de zoom cinétique sur Canvas (compatible html-to-image) */}
       {zoomBlurEnable && (
         <canvas
           ref={canvasRef}
@@ -443,8 +580,8 @@ export const InPlaceImageCropper: React.FC<InPlaceImageCropperProps> = ({
         />
       )}
 
-      {/* Lors du recadrage interactif avec flou cinétique activé, afficher l'image semi-transparente pour le calage visuel */}
-      {isEditing && zoomBlurEnable && (
+      {/* Lors du recadrage interactif avec flou cinétique activé (mode non répété), afficher l'image semi-transparente pour le calage visuel */}
+      {isEditing && zoomBlurEnable && !isTiled && (
         <img
           src={imageUrl}
           alt=""

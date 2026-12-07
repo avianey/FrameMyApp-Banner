@@ -27,7 +27,8 @@ const fonts = [
   'SF Pro Display',
   'SF Pro Text',
   'Sora',
-  'Space Grotesk'
+  'Space Grotesk',
+  'Ubuntu'
 ].sort((a, b) => a.localeCompare(b));
 
 const fontWeights = [

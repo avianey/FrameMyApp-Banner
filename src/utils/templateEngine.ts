@@ -109,6 +109,7 @@ function computeBackgroundDiff(
   } else if (normCurrent.type === 'image') {
     relevantKeys.add('imageUrl');
     relevantKeys.add('imageFit');
+    relevantKeys.add('imageTileMode');
     relevantKeys.add('imageOffsetX');
     relevantKeys.add('imageOffsetY');
     relevantKeys.add('imageScale');
@@ -134,6 +135,7 @@ function computeBackgroundDiff(
   for (const key of relevantKeys) {
     const curVal = normCurrent[key];
     const baseVal = normBase[key];
+    if (key === 'imageTileMode' && (curVal === 'none' || curVal === undefined) && (baseVal === 'none' || baseVal === undefined)) continue;
     if (key === 'imageOffsetX' && (curVal === 0 || curVal === undefined) && (baseVal === 0 || baseVal === undefined)) continue;
     if (key === 'imageOffsetY' && (curVal === 0 || curVal === undefined) && (baseVal === 0 || baseVal === undefined)) continue;
     if (key === 'imageScale' && (curVal === 1 || curVal === undefined) && (baseVal === 1 || baseVal === undefined)) continue;
@@ -184,6 +186,7 @@ function computeElementDiff(
     if (k === 'imageOffsetX' && (val === 0 || val === undefined) && (baseVal === 0 || baseVal === undefined)) continue;
     if (k === 'imageOffsetY' && (val === 0 || val === undefined) && (baseVal === 0 || baseVal === undefined)) continue;
     if (k === 'imageScale' && (val === 1 || val === undefined) && (baseVal === 1 || baseVal === undefined)) continue;
+    if (k === 'quadCornerRadius' && (val === 0 || val === undefined) && (baseVal === 0 || baseVal === undefined)) continue;
     if ((k === 'shadow' || k === 'glow') && val && typeof val === 'object' && !val.enable && (!baseVal || !baseVal.enable)) {
       continue;
     }
@@ -539,6 +542,7 @@ export function resolveComposition(
     radialColor2: '#1e1b4b',
     imageUrl: '',
     imageFit: 'cover',
+    imageTileMode: 'none',
     imageBlurEnable: false,
     imageBlur: 1,
     imageOverlayEnable: false,
