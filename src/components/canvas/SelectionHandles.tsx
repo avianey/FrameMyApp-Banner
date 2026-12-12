@@ -1,5 +1,5 @@
 import React from 'react';
-import { CanvasElement, DeviceElementModel } from '../../types';
+import { CanvasElement, DeviceElementModel, WatchElementModel } from '../../types';
 import { useEditor } from '../../context/EditorContext';
 import { computeDeviceHeightFromWidth, computeDeviceWidthFromHeight } from '../../utils/deviceHelper';
 import { computeSnapPosition, emitSnapGuides } from '../../utils/alignment';
@@ -127,7 +127,8 @@ export const SelectionHandles: React.FC<SelectionHandlesProps> = ({ element, ele
     const vAnchor = 1 - vHandle;
 
     const isDeviceWithImage =
-      element.type === 'device' && Boolean((element as DeviceElementModel).screenImageUrl);
+      (element.type === 'device' || element.type === 'watch') &&
+      Boolean((element as DeviceElementModel | WatchElementModel).screenImageUrl);
 
     const onMove = (moveEvent: PointerEvent) => {
       if (!hasMoved) {

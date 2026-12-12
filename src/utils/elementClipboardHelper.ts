@@ -1,5 +1,6 @@
-import { CanvasElement, DeviceElementModel, ShapeElementModel } from '../types';
+import { CanvasElement, ShapeElementModel } from '../types';
 import { assetManager } from './assetManager';
+import { isScreenMockupElement } from './deviceHelper';
 import { resolveAsset } from './templateEngine';
 
 const CLIPBOARD_STORAGE_KEY = 'framemyapp_element_clipboard_v1';
@@ -45,7 +46,7 @@ export function prepareElementsForClipboard(elements: CanvasElement[]): CanvasEl
     if (copy.type === 'shape' && copy.imageUrl) {
       const rel = assetManager.getAssetPathFromUrl(copy.imageUrl);
       if (rel) copy.imageUrl = rel;
-    } else if (copy.type === 'device' && copy.screenImageUrl) {
+    } else if (isScreenMockupElement(copy) && copy.screenImageUrl) {
       const rel = assetManager.getAssetPathFromUrl(copy.screenImageUrl);
       if (rel) copy.screenImageUrl = rel;
     }
@@ -95,12 +96,11 @@ export function cloneElementsForTarget(
         assetManager.getDisplayUrl(shape.imageUrl) ||
         resolveAsset(shape.imageUrl, targetItemPath, assetsMap);
       if (display) shape.imageUrl = display;
-    } else if (copy.type === 'device' && (copy as DeviceElementModel).screenImageUrl) {
-      const device = copy as DeviceElementModel;
+    } else if (isScreenMockupElement(copy) && copy.screenImageUrl) {
       const display =
-        assetManager.getDisplayUrl(device.screenImageUrl) ||
-        resolveAsset(device.screenImageUrl, targetItemPath, assetsMap);
-      if (display) device.screenImageUrl = display;
+        assetManager.getDisplayUrl(copy.screenImageUrl) ||
+        resolveAsset(copy.screenImageUrl, targetItemPath, assetsMap);
+      if (display) copy.screenImageUrl = display;
     }
 
     return copy;

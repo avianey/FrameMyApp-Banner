@@ -62,6 +62,8 @@ export const AlignmentControls: React.FC = () => {
                 ? el.text || 'Texte'
                 : el.type === 'device'
                 ? `Appareil (${el.deviceType})`
+                : el.type === 'watch'
+                ? `Montre (${el.watchType})`
                 : `Forme (${el.shapeType})`;
 
             return (
@@ -149,12 +151,12 @@ export const AlignmentControls: React.FC = () => {
         <p className="text-[11px] text-m3-sys-onSurfaceVariant/80 px-1">
           {reference === 'first' && (
             <>
-              Référence : <strong className="text-m3-sys-onSurface">{firstElement?.type === 'text' ? firstElement.text || '1er Texte' : firstElement?.type === 'device' ? `Appareil (${firstElement.deviceType})` : '1ère Forme'}</strong> (le premier élément que vous avez cliqué).
+              Référence : <strong className="text-m3-sys-onSurface">{firstElement?.type === 'text' ? firstElement.text || '1er Texte' : firstElement?.type === 'device' ? `Appareil (${firstElement.deviceType})` : firstElement?.type === 'watch' ? `Montre (${firstElement.watchType})` : '1ère Forme'}</strong> (le premier élément que vous avez cliqué).
             </>
           )}
           {reference === 'last' && (
             <>
-              Référence : <strong className="text-m3-sys-onSurface">{lastElement?.type === 'text' ? lastElement.text || 'Dernier Texte' : lastElement?.type === 'device' ? `Appareil (${lastElement.deviceType})` : 'Dernière Forme'}</strong> (le dernier élément cliqué).
+              Référence : <strong className="text-m3-sys-onSurface">{lastElement?.type === 'text' ? lastElement.text || 'Dernier Texte' : lastElement?.type === 'device' ? `Appareil (${lastElement.deviceType})` : lastElement?.type === 'watch' ? `Montre (${lastElement.watchType})` : 'Dernière Forme'}</strong> (le dernier élément cliqué).
             </>
           )}
           {reference === 'canvas' && (

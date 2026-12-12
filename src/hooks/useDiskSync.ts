@@ -10,6 +10,7 @@ import {
   BannerOverrideConfig,
   TextElementModel,
   DeviceElementModel,
+  WatchElementModel,
   ShapeElementModel
 } from '../types';
 import {
@@ -121,6 +122,52 @@ export function computeCanvasSignature(
           glow: d.glow ? { ...d.glow } : undefined,
           shadow: d.shadow ? { ...d.shadow } : undefined
         };
+      } else if (e.type === 'watch') {
+        const wEl = e as WatchElementModel;
+        return {
+          id: wEl.id,
+          customId: wEl.customId,
+          type: wEl.type,
+          x: wEl.x,
+          y: wEl.y,
+          width: wEl.width,
+          height: wEl.height,
+          rotation: wEl.rotation,
+          watchType: wEl.watchType,
+          bodyColor: wEl.bodyColor,
+          brushedMetal: wEl.brushedMetal,
+          brushedMetalOpacity: wEl.brushedMetalOpacity,
+          bodyThickness: wEl.bodyThickness,
+          bodyThicknessPercent: wEl.bodyThicknessPercent,
+          screenBorderColor: wEl.screenBorderColor,
+          screenBorderWidth: wEl.screenBorderWidth,
+          screenBorderWidthPercent: wEl.screenBorderWidthPercent,
+          screenImageUrl: assetManager.getAssetPathFromUrl(wEl.screenImageUrl) || wEl.screenImageUrl,
+          imageAspectRatio: wEl.imageAspectRatio,
+          screenColor: wEl.screenColor,
+          screenFit: wEl.screenFit,
+          borderRadius: wEl.borderRadius,
+          borderRadiusPercent: wEl.borderRadiusPercent,
+          showButtons: wEl.showButtons,
+          buttonColor: wEl.buttonColor,
+          showBand: wEl.showBand,
+          bandColor: wEl.bandColor,
+          bandTexture: wEl.bandTexture,
+          showBandStitching: wEl.showBandStitching,
+          bandStitchingColor: wEl.bandStitchingColor,
+          bandWidthPercent: wEl.bandWidthPercent,
+          bandLengthPercent: wEl.bandLengthPercent,
+          bandCurvatureIntensity: wEl.bandCurvatureIntensity,
+          showLugs: wEl.showLugs,
+          showFlare: wEl.showFlare,
+          flareMode: wEl.flareMode,
+          flareColor: wEl.flareColor,
+          flareAngle: wEl.flareAngle,
+          flareSpread: wEl.flareSpread,
+          flareThickness: wEl.flareThickness,
+          glow: wEl.glow ? { ...wEl.glow } : undefined,
+          shadow: wEl.shadow ? { ...wEl.shadow } : undefined
+        };
       } else {
         const s = e as ShapeElementModel;
         return {
@@ -197,8 +244,8 @@ export function extractAssetsFromElementsAndBackground(
   }
   if (Array.isArray(els)) {
     for (const el of els) {
-      if (el.type === 'device') {
-        const d = el as DeviceElementModel;
+      if (el.type === 'device' || el.type === 'watch') {
+        const d = el as DeviceElementModel | WatchElementModel;
         if (
           d.screenImageUrl &&
           !d.screenImageUrl.startsWith('http://') &&

@@ -5,6 +5,7 @@ import {
   CanvasElement,
   ShapeType,
   DeviceModelType,
+  WatchModelType,
   ExportZone,
   ActivePanel,
   LoadedBundle,
@@ -15,7 +16,8 @@ import {
 import {
   createTextElement,
   createShapeElement,
-  createDeviceElement
+  createDeviceElement,
+  createWatchElement
 } from '../utils/elementFactories';
 import { useCanvasHistory, HistorySnapshot } from '../hooks/useCanvasHistory';
 import { useViewportNavigation } from '../hooks/useViewportNavigation';
@@ -99,6 +101,7 @@ export interface EditorContextType {
   addText: () => void;
   addShape: (shapeType?: ShapeType) => void;
   addDevice: (deviceType?: DeviceModelType) => void;
+  addWatch: (watchType?: WatchModelType) => void;
   updateElement: (id: string, updates: Partial<CanvasElement>) => void;
   updateElements: (updatesById: Record<string, Partial<CanvasElement>>) => void;
   deleteElement: (id: string) => void;
@@ -1102,6 +1105,21 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [history]
   );
 
+  const addWatch = useCallback(
+    (watchType: WatchModelType = 'apple-watch') => {
+      history.recordHistory();
+      setElements(prev => {
+        const watchCount = prev.filter(e => e.type === 'watch').length + 1;
+        const offset = (prev.length * 15) % 200;
+        const newWatch = createWatchElement(watchType, watchCount, offset);
+        setSelectedElementIds([newWatch.id]);
+        return [...prev, newWatch];
+      });
+      setActivePanelState('watch');
+    },
+    [history]
+  );
+
   const updateElement = useCallback((id: string, updates: Partial<CanvasElement>) => {
     setElements(prev => prev.map(el => (el.id === id ? ({ ...el, ...updates } as CanvasElement) : el)));
   }, []);
@@ -1127,6 +1145,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       let textIdx = 1;
       let shapeIdx = 1;
       let deviceIdx = 1;
+      let watchIdx = 1;
 
       return prev.map(el => {
         if (el.customId && el.customId.trim().length > 0) return el;
@@ -1137,6 +1156,9 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } else if (el.type === 'device') {
           generated = deviceIdx === 1 ? 'app_screen' : `device_${deviceIdx}`;
           deviceIdx++;
+        } else if (el.type === 'watch') {
+          generated = watchIdx === 1 ? 'watch_face' : `watch_${watchIdx}`;
+          watchIdx++;
         } else {
           generated = shapeIdx === 1 ? 'badge' : shapeIdx === 2 ? 'button' : `shape_${shapeIdx}`;
           shapeIdx++;
@@ -1572,6 +1594,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       addText,
       addShape,
       addDevice,
+      addWatch,
       updateElement,
       updateElements,
       deleteElement,
@@ -1692,6 +1715,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       addText,
       addShape,
       addDevice,
+      addWatch,
       updateElement,
       updateElements,
       deleteElement,

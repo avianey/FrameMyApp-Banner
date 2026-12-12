@@ -944,6 +944,7 @@ export const LeftSidebar: React.FC = () => {
                 const selectionIndex = state.selectedElementIds && isSelected ? state.selectedElementIds.indexOf(el.id) + 1 : undefined;
                 const isText = el.type === 'text';
                 const isDevice = el.type === 'device';
+                const isWatch = el.type === 'watch';
 
                 const trimmedId = (el.customId || '').trim();
                 const isDuplicateId =
@@ -960,6 +961,9 @@ export const LeftSidebar: React.FC = () => {
                 } else if (isDevice) {
                   iconName = el.deviceType === 'pixel-tab' ? 'tablet_android' : 'smartphone';
                   elementLabel = `Appareil (${el.deviceType})`;
+                } else if (isWatch) {
+                  iconName = 'watch';
+                  elementLabel = `Montre (${el.watchType})`;
                 } else {
                   elementLabel = `Forme (${el.shapeType})`;
                 }

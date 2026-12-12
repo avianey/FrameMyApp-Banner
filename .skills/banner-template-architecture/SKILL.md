@@ -3,9 +3,9 @@ name: banner-template-architecture
 description: Instructions and guidelines for maintaining and extending the Template, Master, Override, Variant, and Batch Export architecture in FrameMyApp-Banner. Use this skill whenever adding new properties, canvas element types, background options, or export parameters to ensure full synchronisation across types, UI controls, YAML serialization, cascade engine, tests, documentation, and changelog.
 metadata:
   author: FrameMyApp
-  version: 1.3.0
+  version: 1.4.0
   category: Architecture
-  last-updated: '2026-11-20'
+  last-updated: '2026-12-12'
 ---
 
 # Guide d'Extension & Maintenance du Système de Templates & Bundles
@@ -42,8 +42,8 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
 ### Étape 1 : Définition des Types TypeScript
 - Fichiers : [src/types/index.ts](file:///home/avianey/workspace/FrameMyApp-Banner/src/types/index.ts) et [src/types/template.ts](file:///home/avianey/workspace/FrameMyApp-Banner/src/types/template.ts)
 - **Règle** :
-  - Attribut commun à tous les éléments : `BaseElement` ou `VisualEffectsElement` (glow/shadow).
-  - Attribut spécifique : `TextElementModel`, `ShapeElementModel` ou `DeviceElementModel`.
+  - Attribut commun à tous les éléments : `BaseElement` ou `VisualEffectsElement` (glow/shadow), ou `MockupScreenBaseElement` (commun à `DeviceElementModel` et `WatchElementModel`).
+  - Attribut spécifique : `TextElementModel`, `ShapeElementModel`, `DeviceElementModel` ou `WatchElementModel`.
   - Paramètre de fond : `BackgroundConfig` (ex. `zoomBlur*`, `imageOverlay*`).
   - Paramètre de zone d'export : `ExportZone`.
 - Vérifier la compatibilité avec `BannerMasterConfig`, `BannerOverrideConfig` et `BannerVariantConfig`.
@@ -53,7 +53,7 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
 - **Règle 1 (Deep Merge)** : `deepMerge` fusionne récursivement les objets imbriqués (`glow`, `stroke`, `shadow`). Vérifier que les valeurs par défaut du Master sont préservées.
 - **Règle 2 (Content & Images Mapping)** :
   - Textes : `content: { [customId]: "texte" }` met à jour `TextElementModel.text`.
-  - Assets : `images: { [customId]: "fichier.png" }` résout via `resolveAsset` et met à jour `BackgroundConfig.imageUrl` (`background`/`bg`), `ShapeElementModel.imageUrl` ou `DeviceElementModel.screenImageUrl`.
+  - Assets : `images: { [customId]: "fichier.png" }` résout via `resolveAsset` et met à jour `BackgroundConfig.imageUrl` (`background`/`bg`), `ShapeElementModel.imageUrl`, `DeviceElementModel.screenImageUrl` ou `WatchElementModel.screenImageUrl` (via `isScreenMockupElement`).
 - **Règle 3 (Sérialisation Master & Version)** : `serializeCanvasToMaster` doit préserver fidèlement le nouvel attribut (`deepClone`) et conserver `version: APP_VERSION` (issu de `package.json`).
 - **Règle 4 (Sérialisation Diff)** : Vérifier que `serializeCanvasToOverride` et `serializeCanvasToVariant` (via `computeElementDiff` / `computeBackgroundDiff`) détectent et persistent correctement les modifications du nouveau paramètre.
 
@@ -62,6 +62,7 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
   - Textes : `TextControls.tsx`
   - Formes : `ShapeControls.tsx`
   - Mockups d'appareils : `DeviceControls.tsx`
+  - Montres connectées : `WatchControls.tsx`
   - Effets communs (glow/ombre) : `EffectsControls.tsx`
   - Fond : `BackgroundControls.tsx`
   - Export : `ExportControls.tsx`
@@ -69,7 +70,7 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
 
 ### Étape 4 : Mapping, Fabriques & Identifiants (`customId`)
 - Fichiers : `src/utils/elementFactories.ts`, `src/context/EditorContext.tsx`, `src/components/leftDrawer/LeftSidebar.tsx`
-- **Règle** : Tout nouvel élément créé (`addText`, `addShape`, `addDevice`) initialise un `customId` par défaut parlant et est pris en charge dans l'onglet *Calques & IDs* ainsi que dans `autoGenerateCustomIds()`.
+- **Règle** : Tout nouvel élément créé (`addText`, `addShape`, `addDevice`, `addWatch`) initialise un `customId` par défaut parlant et est pris en charge dans l'onglet *Calques & IDs* ainsi que dans `autoGenerateCustomIds()`.
 
 ### Étape 5 : Tests Automatisés & Vérification Statique
 - Fichier : [test-template-engine.mjs](file:///home/avianey/workspace/FrameMyApp-Banner/test-template-engine.mjs)
@@ -105,9 +106,16 @@ Chaque fois qu'un attribut ou un paramètre est ajouté à l'application, **6 é
 | `elements.<customId>.quadPoints` | `ShapeElementModel.quadPoints` | `quadPoints: { tl: { x: 0.1, y: 0.06 }, ... }` |
 | `elements.<customId>.quadImageFit` | `ShapeElementModel.quadImageFit` | `quadImageFit: true` |
 | `elements.<customId>.quadCornerRadius` | `ShapeElementModel.quadCornerRadius` | `quadCornerRadius: 15` |
+| `elements.<customId>.watchType` | `WatchElementModel.watchType` | `watchType: "pixel-watch"` |
+| `elements.<customId>.bandColor` | `WatchElementModel.bandColor` | `bandColor: "#8a542e"` |
+| `elements.<customId>.bandTexture` | `WatchElementModel.bandTexture` | `bandTexture: "leather"` |
+| `elements.<customId>.bandCurvatureIntensity` | `WatchElementModel.bandCurvatureIntensity` | `bandCurvatureIntensity: 60` |
+| `elements.<customId>.showBandStitching` | `WatchElementModel.showBandStitching` | `showBandStitching: true` |
+| `elements.<customId>.flareMode` | `WatchElementModel.flareMode` | `flareMode: "glass"` |
+| `elements.<customId>.flareThickness` | `WatchElementModel.flareThickness` | `flareThickness: 12` |
 | `removedElements` | `BannerOverrideConfig.removedElements` \| `BannerVariantConfig.removedElements` | `removedElements: ["promo_badge"]` |
 | `elementOrder` | `BannerOverrideConfig.elementOrder` \| `BannerVariantConfig.elementOrder` | `elementOrder: ["bg_card", "hero_device"]` |
-| `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` | `images.hero_device: "screen_fr.png"` |
+| `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` \| `WatchElementModel.screenImageUrl` | `images.watch_face: "watch_fr.png"` |
 | `images.background` | `BackgroundConfig.imageUrl` | `images.background: "cover.jpg"` |
 
 ---

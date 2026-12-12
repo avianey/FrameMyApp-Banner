@@ -152,11 +152,7 @@ export interface ShapeElementModel extends VisualEffectsElement {
   stroke: StrokeConfig;
 }
 
-export type DeviceModelType = 'pixel-10' | 'iphone-pro-max' | 'samsung-galaxy' | 'pixel-tab';
-
-export interface DeviceElementModel extends VisualEffectsElement {
-  type: 'device';
-  deviceType: DeviceModelType;
+export interface MockupScreenBaseElement extends VisualEffectsElement {
   bodyColor: string;
   brushedMetal?: boolean;
   brushedMetalOpacity?: number;
@@ -171,19 +167,59 @@ export interface DeviceElementModel extends VisualEffectsElement {
   screenFit?: 'cover' | 'contain' | 'fill';
   showButtons: boolean;
   buttonColor: string;
-  showCamera: boolean;
-  showHomeIndicator?: boolean;
-  homeIndicatorColor?: string;
   showFlare?: boolean;
   flareColor?: string;
   flareAngle?: number;
   flareSpread?: number;
-  screenPadding: number;
   borderRadius: number;
   borderRadiusPercent?: number;
 }
 
-export type CanvasElement = TextElementModel | ShapeElementModel | DeviceElementModel;
+export type DeviceModelType = 'pixel-10' | 'iphone-pro-max' | 'samsung-galaxy' | 'pixel-tab';
+
+export interface DeviceElementModel extends MockupScreenBaseElement {
+  type: 'device';
+  deviceType: DeviceModelType;
+  showCamera: boolean;
+  showHomeIndicator?: boolean;
+  homeIndicatorColor?: string;
+  screenPadding: number;
+}
+
+export type WatchModelType = 'apple-watch' | 'pixel-watch' | 'galaxy-watch' | 'apple-watch-ultra';
+
+export type WatchBandTexture = 'matte' | 'leather';
+
+export type WatchFlareMode = 'glass' | 'flat';
+
+export interface WatchElementModel extends MockupScreenBaseElement {
+  type: 'watch';
+  watchType: WatchModelType;
+  /** Afficher ou masquer le bracelet haut et bas (défaut: true) */
+  showBand?: boolean;
+  /** Couleur du bracelet */
+  bandColor: string;
+  /** Matière / texture du bracelet : plastique/silicone mat ('matte', défaut) ou cuir grainé réaliste ('leather') */
+  bandTexture?: WatchBandTexture;
+  /** Afficher les coutures / surpiqûres du bracelet */
+  showBandStitching: boolean;
+  /** Couleur des coutures du bracelet */
+  bandStitchingColor: string;
+  /** Largeur du bracelet en % de la largeur du boîtier (défaut selon skin, ex: 56%) */
+  bandWidthPercent?: number;
+  /** Longueur visible de chaque brin du bracelet en % de la largeur du boîtier (défaut: 32%) */
+  bandLengthPercent?: number;
+  /** Intensité de la courbure 3D / enroulement poignet du bracelet (ombrage mat progressif + raccourci des coutures, 0..100, défaut: 60) */
+  bandCurvatureIntensity?: number;
+  /** Afficher les cornes métalliques d'attache (lugs) entre le boîtier et le bracelet */
+  showLugs?: boolean;
+  /** Mode de reflet du cadran : 'glass' (reflet bombé 2.5D/dôme sur le bord du verre, défaut) ou 'flat' (voile linéaire plat) */
+  flareMode?: WatchFlareMode;
+  /** Largeur / profondeur radiale du reflet bombé sur le bord du verre en % du cristal (3..30, défaut: 11) */
+  flareThickness?: number;
+}
+
+export type CanvasElement = TextElementModel | ShapeElementModel | DeviceElementModel | WatchElementModel;
 
 export interface ExportZone {
   x: number;
@@ -197,7 +233,7 @@ export interface ExportZone {
   lockRatio?: boolean;
 }
 
-export type ActivePanel = 'bg' | 'text' | 'shape' | 'device' | 'export' | 'align' | null;
+export type ActivePanel = 'bg' | 'text' | 'shape' | 'device' | 'watch' | 'export' | 'align' | null;
 
 export type SyncStatus = 'idle' | 'synced' | 'dirty' | 'syncing' | 'error';
 

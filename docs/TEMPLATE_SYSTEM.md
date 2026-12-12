@@ -52,6 +52,7 @@ Dans `master.yml`, chaque élément dispose d'un attribut **`customId`**. C'est 
 * Textes : `main_title`, `subtitle`, `cta_text`, `badge_text`, `price_tag`, `disclaimer`
 * Formes & Cartes : `hero_card`, `badge_pill`, `cta_button`, `divider_line`, `accent_shape`
 * Mockups Terminaux (Devices) : `hero_device`, `phone_mockup`, `tablet_preview`
+* Montres Connectées (Watches) : `watch_face`, `hero_watch`, `companion_watch`
 * Fond : ciblé via le mot-clé réservé `background` ou `bg`
 
 ---
@@ -265,6 +266,55 @@ elements:
       blur: 24
       x: 8
       y: 16
+
+  # 4. Exemple d'élément Montre Connectée (Watch)
+  - id: "watch-1"
+    customId: "watch_face"
+    type: "watch"
+    watchType: "galaxy-watch" # "apple-watch", "pixel-watch", "galaxy-watch", "apple-watch-ultra"
+    x: 760
+    y: 220
+    width: 210
+    height: 344
+    rotation: 6
+    bodyColor: "#2c3036"                       # Couleur de la coque / boîtier
+    brushedMetal: true                         # Finition métal brossé
+    bodyThicknessPercent: 4.2                  # Épaisseur de la coque en %
+    showLugs: true                             # Cornes d'attache métalliques
+    screenBorderColor: "#000000"               # Bordure d'écran (bezel intérieur)
+    screenBorderWidthPercent: 2.8              # Épaisseur du bezel en %
+    screenImageUrl: "watch_screenshot.png"     # Image du cadran (surchargeable via images.<customId>)
+    screenFit: "cover"                         # "cover", "contain"
+    screenColor: "#05070a"
+    borderRadiusPercent: 50                    # Arrondi continu de 0 (carré) à 50 (rond parfait)
+    showButtons: true                          # Couronne rotative & boutons physiques
+    buttonColor: "#4c525c"
+    showBand: true                             # Afficher le bracelet supérieur et inférieur
+    bandColor: "#263244"                       # Couleur du bracelet
+    bandTexture: "leather"                     # Matière mate : "matte" (plastique/silicone mat) | "leather" (cuir grainé réaliste)
+    bandWidthPercent: 54                       # Largeur du bracelet en % du boîtier
+    bandLengthPercent: 32                      # Longueur visible de chaque brin en %
+    bandCurvatureIntensity: 60                 # Galbe 3D mat d'enroulement poignet (ombrage progressif + fuite coutures, 0 à 100)
+    showBandStitching: true                    # Coutures sellier latérales fuyant vers l'arrière (non bouclées)
+    bandStitchingColor: "rgba(226, 232, 240, 0.65)"
+    showFlare: true                            # Reflet sur le cristal (bezel + cadran)
+    flareMode: "glass"                         # "glass" (reflet bombé 2.5D/dôme sur le bord du verre) | "flat" (voile linéaire)
+    flareColor: "rgba(255, 255, 255, 0.48)"
+    flareAngle: 180                            # 180 = Haut, 135 = Haut-Gauche, 90 = Gauche, 225 = Haut-Droite, 270 = Droite
+    flareSpread: 58                            # Arc d'enveloppement autour du cristal (%)
+    flareThickness: 11                         # Largeur radiale du galbe de verre en % (3 à 30)
+    glow:
+      enable: false
+      color: "rgba(56, 189, 248, 0.75)"
+      blur: 20
+      x: 0
+      y: 0
+    shadow:
+      enable: true
+      color: "rgba(0, 0, 0, 0.35)"
+      blur: 20
+      x: 0
+      y: 10
 ```
 
 ---
@@ -386,9 +436,16 @@ flowchart LR
 | `elements.<customId>.quadPoints` | `ShapeElementModel.quadPoints` | `quadPoints: { tl: { x: 0.1, y: 0.06 }, ... }` |
 | `elements.<customId>.quadImageFit` | `ShapeElementModel.quadImageFit` | `quadImageFit: true` |
 | `elements.<customId>.quadCornerRadius` | `ShapeElementModel.quadCornerRadius` | `quadCornerRadius: 15` |
+| `elements.<customId>.watchType` | `WatchElementModel.watchType` | `watchType: "pixel-watch"` |
+| `elements.<customId>.bandColor` | `WatchElementModel.bandColor` | `bandColor: "#8a542e"` |
+| `elements.<customId>.bandTexture` | `WatchElementModel.bandTexture` | `bandTexture: "leather"` |
+| `elements.<customId>.bandCurvatureIntensity` | `WatchElementModel.bandCurvatureIntensity` | `bandCurvatureIntensity: 60` |
+| `elements.<customId>.showBandStitching` | `WatchElementModel.showBandStitching` | `showBandStitching: true` |
+| `elements.<customId>.flareMode` | `WatchElementModel.flareMode` | `flareMode: "glass"` |
+| `elements.<customId>.flareThickness` | `WatchElementModel.flareThickness` | `flareThickness: 12` |
 | `removedElements` | `BannerOverrideConfig.removedElements` \| `BannerVariantConfig.removedElements` | `removedElements: ["promo_badge"]` |
 | `elementOrder` | `BannerOverrideConfig.elementOrder` \| `BannerVariantConfig.elementOrder` | `elementOrder: ["bg_card", "hero_device"]` |
-| `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` | `images.hero_device: "screen_fr.png"` |
+| `images.<customId>` | `ShapeElementModel.imageUrl` \| `DeviceElementModel.screenImageUrl` \| `WatchElementModel.screenImageUrl` | `images.watch_face: "watch_fr.png"` |
 | `images.background` | `BackgroundConfig.imageUrl` | `images.background: "cover.jpg"` |
 
 ### 4.3 Batch Export Interactif (UI) & Fidélité CJK

@@ -5,12 +5,14 @@ import {
   TextElementModel,
   ShapeElementModel,
   DeviceElementModel,
+  WatchElementModel,
   BannerMasterConfig,
   BannerOverrideConfig,
   BannerVariantConfig,
   BundleItem
 } from '../types';
 import { assetManager } from './assetManager';
+import { isScreenMockupElement } from './deviceHelper';
 import packageJson from '../../package.json';
 
 /**
@@ -68,7 +70,7 @@ function normalizeElementForDiff(el: CanvasElement): CanvasElement {
   const copy = deepClone(el) as any;
   delete copy.imageNaturalWidth;
   delete copy.imageNaturalHeight;
-  if (copy.type === 'device' && copy.screenImageUrl) {
+  if (isScreenMockupElement(copy) && copy.screenImageUrl) {
     copy.screenImageUrl = normalizeAssetUrl(copy.screenImageUrl);
   }
   if (copy.type === 'shape' && copy.imageUrl) {
@@ -377,7 +379,8 @@ function applyLayer(
         } else if (
           overrideEl.type === 'text' ||
           overrideEl.type === 'shape' ||
-          overrideEl.type === 'device'
+          overrideEl.type === 'device' ||
+          overrideEl.type === 'watch'
         ) {
           composition.elements.push(deepClone(overrideEl as CanvasElement));
         }
@@ -394,7 +397,8 @@ function applyLayer(
         } else if (
           overrideProps.type === 'text' ||
           overrideProps.type === 'shape' ||
-          overrideProps.type === 'device'
+          overrideProps.type === 'device' ||
+          overrideProps.type === 'watch'
         ) {
           const addedEl = deepClone(overrideProps) as any;
           if (!addedEl.id) addedEl.id = key;
@@ -416,9 +420,9 @@ function applyLayer(
         if (target && target.type === 'shape') {
           const resolved = resolveAsset(imgVal, variantPath, assetsMap);
           if (resolved) (target as ShapeElementModel).imageUrl = resolved;
-        } else if (target && target.type === 'device') {
+        } else if (target && isScreenMockupElement(target)) {
           const resolved = resolveAsset(imgVal, variantPath, assetsMap);
-          if (resolved) (target as DeviceElementModel).screenImageUrl = resolved;
+          if (resolved) (target as DeviceElementModel | WatchElementModel).screenImageUrl = resolved;
         }
       }
     }
@@ -449,14 +453,14 @@ function applyLayer(
     composition.elements = [...ordered, ...remaining];
   }
 
-  // Resolve shape and device images inside elements
+  // Resolve shape, device and watch images inside elements
   for (const el of composition.elements) {
     if (el.type === 'shape' && (el as ShapeElementModel).imageUrl) {
       const resolved = resolveAsset((el as ShapeElementModel).imageUrl, variantPath, assetsMap);
       if (resolved) (el as ShapeElementModel).imageUrl = resolved;
-    } else if (el.type === 'device' && (el as DeviceElementModel).screenImageUrl) {
-      const resolved = resolveAsset((el as DeviceElementModel).screenImageUrl, variantPath, assetsMap);
-      if (resolved) (el as DeviceElementModel).screenImageUrl = resolved;
+    } else if (isScreenMockupElement(el) && el.screenImageUrl) {
+      const resolved = resolveAsset(el.screenImageUrl, variantPath, assetsMap);
+      if (resolved) el.screenImageUrl = resolved;
     }
   }
 }
@@ -599,9 +603,9 @@ export function resolveComposition(
     if (el.type === 'shape' && (el as ShapeElementModel).imageUrl) {
       const resolved = resolveAsset((el as ShapeElementModel).imageUrl, variantPath, assetsMap);
       if (resolved) (el as ShapeElementModel).imageUrl = resolved;
-    } else if (el.type === 'device' && (el as DeviceElementModel).screenImageUrl) {
-      const resolved = resolveAsset((el as DeviceElementModel).screenImageUrl, variantPath, assetsMap);
-      if (resolved) (el as DeviceElementModel).screenImageUrl = resolved;
+    } else if (isScreenMockupElement(el) && el.screenImageUrl) {
+      const resolved = resolveAsset(el.screenImageUrl, variantPath, assetsMap);
+      if (resolved) el.screenImageUrl = resolved;
     }
   }
 

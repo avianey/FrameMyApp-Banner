@@ -15,7 +15,13 @@ import { alignElements, distributeElements } from './src/utils/alignment.ts';
 import { assetManager, convertUrlsToRelativeAssetPaths } from './src/utils/assetManager.ts';
 import { buildBundleFromEntries } from './src/utils/bundleIo.ts';
 import { computeImageCropGeometry, getMinImageScale } from './src/utils/imageCropHelper.ts';
-import { getDeviceEffectiveDimensions } from './src/utils/deviceHelper.ts';
+import {
+  getDeviceEffectiveDimensions,
+  getWatchEffectiveDimensions,
+  computeWatchSquareCaseHeight,
+  getWatchBandTextureDataUrl
+} from './src/utils/deviceHelper.ts';
+import { createWatchElement, WATCH_MODEL_PRESETS } from './src/utils/elementFactories.ts';
 import { computeCanvasSignature } from './src/hooks/useDiskSync.ts';
 import {
   clampQuadCornerRadius,
@@ -1543,6 +1549,243 @@ async function runLayoutAndBundleGeometryTests() {
   assert.strictEqual(resolvedMirror.background.imageScale, 0.1);
   assert.strictEqual(resolvedMirror.background.imageOffsetX, 40);
   console.log('✔ Background image tile mode (none/repeat/mirror, free zoom-out & YAML cascade) verified');
+
+  // 21. Connected Watch ('watch') element: skins, square-to-round (0..50%) geometry, strap/stitching & YAML cascade
+  assert.ok(WATCH_MODEL_PRESETS.length >= 4, 'Must define at least 4 smartwatch skins');
+  const appleWatch = createWatchElement('apple-watch', 1, 0);
+  const pixelWatch = createWatchElement('pixel-watch', 2, 15);
+  const galaxyWatch = createWatchElement('galaxy-watch', 3, 30);
+  const ultraWatch = createWatchElement('apple-watch-ultra', 4, 45);
+
+  assert.strictEqual(appleWatch.type, 'watch');
+  assert.strictEqual(appleWatch.customId, 'watch_face');
+  assert.strictEqual(appleWatch.bandTexture, 'matte', 'Apple Watch must default to matte elastomer strap');
+  assert.strictEqual(appleWatch.flareMode, 'glass', 'Apple Watch must default to curved glass rim reflection');
+  assert.strictEqual(appleWatch.flareAngle, 180, 'Apple Watch must default to top glass reflection (180°)');
+  assert.strictEqual(pixelWatch.customId, 'watch_2');
+  assert.strictEqual(pixelWatch.borderRadiusPercent, 50, 'Pixel Watch must default to 50% round screen');
+  assert.strictEqual(pixelWatch.bandTexture, 'matte', 'Pixel Watch must default to matte elastomer strap');
+  assert.strictEqual(pixelWatch.flareMode, 'glass', 'Pixel Watch must default to curved glass dome reflection');
+  assert.strictEqual(pixelWatch.flareAngle, 135, 'Pixel Watch must default to top-left/side glass reflection (135°)');
+  assert.strictEqual(galaxyWatch.showLugs, true, 'Galaxy Watch must enable metallic lugs by default');
+  assert.strictEqual(galaxyWatch.showBandStitching, true, 'Galaxy Watch must enable band stitching by default');
+  assert.strictEqual(galaxyWatch.bandTexture, 'leather', 'Galaxy Watch must default to grained leather strap');
+  assert.strictEqual(ultraWatch.showButtons, true);
+
+  // 0% borderless case thickness check (pure glass dome with 0px outer chassis)
+  const borderlessDomeDims = getWatchEffectiveDimensions({ ...pixelWatch, bodyThicknessPercent: 0 });
+  assert.strictEqual(borderlessDomeDims.effectiveBodyThickness, 0, '0% bodyThicknessPercent must produce 0px outer case');
+
+  // Procedural strap texture generator check (Node SSR fallback & memoization)
+  const matteTexUrl = getWatchBandTextureDataUrl('matte');
+  const leatherTexUrl = getWatchBandTextureDataUrl('leather');
+  assert.ok(matteTexUrl.startsWith('data:image/'), 'Matte strap texture must return a valid data URI');
+  assert.ok(leatherTexUrl.startsWith('data:image/'), 'Leather strap texture must return a valid data URI');
+  assert.notStrictEqual(matteTexUrl, leatherTexUrl, 'Matte and leather textures must differ');
+
+  // Geometry check: 0% (square) -> 50% (perfect circle)
+  const squareWatchDims = getWatchEffectiveDimensions({ ...pixelWatch, borderRadiusPercent: 0 });
+  assert.strictEqual(squareWatchDims.effectiveBorderRadius, 0, '0% rounding must produce sharp square case');
+  assert.strictEqual(squareWatchDims.effectiveInnerBorderRadius, 0, '0% rounding must produce sharp square screen');
+
+  const roundWatchH = computeWatchSquareCaseHeight(pixelWatch.width, pixelWatch);
+  const roundWatchDims = getWatchEffectiveDimensions({ ...pixelWatch, height: roundWatchH, borderRadiusPercent: 50 });
+  assert.strictEqual(roundWatchDims.caseWidth, roundWatchDims.caseHeight, 'Round watch case must be 1:1');
+  assert.strictEqual(
+    roundWatchDims.effectiveBorderRadius,
+    Math.round(roundWatchDims.caseWidth / 2),
+    '50% rounding on 1:1 case must produce exact circular radius'
+  );
+  const activeWatchScreenW =
+    roundWatchDims.caseWidth - 2 * (roundWatchDims.effectiveBodyThickness + roundWatchDims.effectiveScreenBorderWidth);
+  assert.strictEqual(
+    roundWatchDims.effectiveInnerBorderRadius,
+    Math.round(activeWatchScreenW / 2),
+    'Concentric inner watch face screen must also be a perfect circle at 50%'
+  );
+
+  // Master serialization & APP_VERSION preservation alongside existing 'device' element (backward compatibility)
+  const watchMaster = serializeCanvasToMaster(
+    'Smartwatch Master',
+    testMasterConfig.background,
+    [
+      { ...appleWatch, screenImageUrl: 'assets/watch_master.png' },
+      {
+        id: 'dev-compat',
+        customId: 'phone_screen',
+        type: 'device',
+        deviceType: 'pixel-10',
+        x: 420,
+        y: 80,
+        width: 260,
+        height: 540,
+        rotation: 0,
+        bodyColor: '#1e2022',
+        screenImageUrl: 'assets/phone_master.png',
+        showButtons: true,
+        buttonColor: '#3a3f45',
+        showCamera: true,
+        screenPadding: 4,
+        borderRadius: 36,
+        shadow: { enable: true, color: 'rgba(0,0,0,0.35)', blur: 20, x: 0, y: 10 }
+      }
+    ],
+    testMasterConfig.exportZone,
+    800,
+    600
+  );
+  assert.strictEqual(watchMaster.version, APP_VERSION);
+  const parsedWatchMaster = parseYaml(stringifyYaml(watchMaster));
+
+  // Override changes watch skin to round, updates strap color, enables stitching, and hides buttons
+  const watchOverrideInput = {
+    name: 'Leather Round Watch Override',
+    elements: {
+      watch_face: {
+        watchType: 'galaxy-watch',
+        bodyColor: '#dfe2e6',
+        bandColor: '#8a542e',
+        showBandStitching: true,
+        bandStitchingColor: '#f8fafc',
+        borderRadiusPercent: 50,
+        showButtons: false
+      }
+    }
+  };
+  const assetsForWatch = {
+    'assets/watch_master.png': 'blob:watch-master',
+    'assets/phone_master.png': 'blob:phone-master',
+    'assets/fr/watch_fitness_fr.png': 'blob:watch-fr'
+  };
+  const resolvedWatchOverride = resolveComposition(parsedWatchMaster, watchOverrideInput, undefined, assetsForWatch);
+  const ovWatch = resolvedWatchOverride.elements.find(e => e.customId === 'watch_face');
+  assert.strictEqual(ovWatch.type, 'watch');
+  assert.strictEqual(ovWatch.watchType, 'galaxy-watch');
+  assert.strictEqual(ovWatch.bandColor, '#8a542e');
+  assert.strictEqual(ovWatch.showBandStitching, true);
+  assert.strictEqual(ovWatch.bandStitchingColor, '#f8fafc');
+  assert.strictEqual(ovWatch.borderRadiusPercent, 50);
+  assert.strictEqual(ovWatch.showButtons, false);
+  assert.strictEqual(ovWatch.screenImageUrl, 'blob:watch-master');
+
+  // Variant overrides watch face image via images.watch_face
+  const watchVariantInput = {
+    name: 'FR Watch Variant',
+    images: {
+      watch_face: 'watch_fitness_fr.png'
+    }
+  };
+  const resolvedWatchVariant = resolveComposition(
+    parsedWatchMaster,
+    watchOverrideInput,
+    watchVariantInput,
+    assetsForWatch,
+    'variants/fr/leather.yml'
+  );
+  const varWatch = resolvedWatchVariant.elements.find(e => e.customId === 'watch_face');
+  assert.strictEqual(varWatch.screenImageUrl, 'blob:watch-fr', 'images.<customId> must resolve watch face screenImageUrl');
+
+  // Diff serialization for override and canvas signature dirty detection
+  const serializedWatchOv = serializeCanvasToOverride(
+    {
+      id: 'ov_watch',
+      type: 'override',
+      path: 'overrides/leather.yml',
+      slug: 'leather',
+      name: 'Leather Round Watch Override',
+      rawContent: '',
+      config: { name: 'Leather Round Watch Override' }
+    },
+    parsedWatchMaster.background,
+    [
+      {
+        ...parsedWatchMaster.elements[0],
+        bodyThicknessPercent: 0,
+        bandColor: '#8a542e',
+        bandTexture: 'leather',
+        showBandStitching: true,
+        bandCurvatureIntensity: 85,
+        flareMode: 'glass',
+        flareAngle: 90,
+        flareThickness: 16,
+        borderRadiusPercent: 50
+      },
+      parsedWatchMaster.elements[1]
+    ],
+    parsedWatchMaster.exportZone,
+    parsedWatchMaster
+  );
+  assert.strictEqual(serializedWatchOv.elements.watch_face.bodyThicknessPercent, 0);
+  assert.strictEqual(serializedWatchOv.elements.watch_face.bandColor, '#8a542e');
+  assert.strictEqual(serializedWatchOv.elements.watch_face.bandTexture, 'leather');
+  assert.strictEqual(serializedWatchOv.elements.watch_face.showBandStitching, true);
+  assert.strictEqual(serializedWatchOv.elements.watch_face.bandCurvatureIntensity, 85);
+  assert.strictEqual(serializedWatchOv.elements.watch_face.flareAngle, 90);
+  assert.strictEqual(serializedWatchOv.elements.watch_face.flareThickness, 16);
+  assert.strictEqual(serializedWatchOv.elements.watch_face.borderRadiusPercent, 50);
+  assert.strictEqual(serializedWatchOv.elements.phone_screen, undefined, 'Unmodified device element must have zero diff');
+
+  const sigWatchBase = computeCanvasSignature(
+    parsedWatchMaster.background,
+    parsedWatchMaster.elements,
+    parsedWatchMaster.exportZone,
+    800,
+    600,
+    'WatchProj'
+  );
+  const sigWatchEdited = computeCanvasSignature(
+    parsedWatchMaster.background,
+    [{ ...parsedWatchMaster.elements[0], bandColor: '#d95b26' }, parsedWatchMaster.elements[1]],
+    parsedWatchMaster.exportZone,
+    800,
+    600,
+    'WatchProj'
+  );
+  const sigWatchCurvatureEdited = computeCanvasSignature(
+    parsedWatchMaster.background,
+    [{ ...parsedWatchMaster.elements[0], bandCurvatureIntensity: 90 }, parsedWatchMaster.elements[1]],
+    parsedWatchMaster.exportZone,
+    800,
+    600,
+    'WatchProj'
+  );
+  const sigWatchTextureEdited = computeCanvasSignature(
+    parsedWatchMaster.background,
+    [{ ...parsedWatchMaster.elements[0], bandTexture: 'leather' }, parsedWatchMaster.elements[1]],
+    parsedWatchMaster.exportZone,
+    800,
+    600,
+    'WatchProj'
+  );
+  const sigWatchFlareEdited = computeCanvasSignature(
+    parsedWatchMaster.background,
+    [{ ...parsedWatchMaster.elements[0], flareMode: 'flat', flareThickness: 18 }, parsedWatchMaster.elements[1]],
+    parsedWatchMaster.exportZone,
+    800,
+    600,
+    'WatchProj'
+  );
+  assert.notStrictEqual(sigWatchBase, sigWatchEdited, 'Changing watch bandColor must update canvas signature');
+  assert.notStrictEqual(sigWatchBase, sigWatchCurvatureEdited, 'Changing watch bandCurvatureIntensity must update canvas signature');
+  assert.notStrictEqual(sigWatchBase, sigWatchTextureEdited, 'Changing watch bandTexture must update canvas signature');
+  assert.notStrictEqual(sigWatchBase, sigWatchFlareEdited, 'Changing watch flareMode/flareThickness must update canvas signature');
+
+  // Clipboard clone & relative asset conversion for watch
+  assetManager.registerUrlMapping('blob:watch-local', 'assets/watch_local.png');
+  const sanitizedWatchMaster = convertUrlsToRelativeAssetPaths({
+    ...parsedWatchMaster,
+    elements: [{ ...appleWatch, screenImageUrl: 'blob:watch-local' }]
+  });
+  assert.strictEqual(sanitizedWatchMaster.elements[0].screenImageUrl, 'assets/watch_local.png');
+
+  const clonedWatch = cloneElementsForTarget(
+    [{ ...appleWatch, screenImageUrl: 'assets/watch_master.png' }],
+    [appleWatch],
+    { offsetPx: 20, preferOriginalCustomId: false, assetsMap: assetsForWatch }
+  );
+  assert.strictEqual(clonedWatch[0].customId, 'watch_face_copy');
+  assert.strictEqual(clonedWatch[0].screenImageUrl, 'blob:watch-master');
+  console.log('✔ Connected Watch (watch) element skins, 0-50% rounding, strap/stitching & YAML cascade verified');
 }
 
 await runLayoutAndBundleGeometryTests();

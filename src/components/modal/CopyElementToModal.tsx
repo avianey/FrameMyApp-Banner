@@ -87,6 +87,8 @@ export const CopyElementToModal: React.FC = () => {
           ? firstEl.text.slice(0, 30) || 'Texte'
           : firstEl.type === 'device'
           ? `Appareil (${firstEl.deviceType})`
+          : firstEl.type === 'watch'
+          ? `Montre (${firstEl.watchType})`
           : `Forme (${firstEl.shapeType})`);
 
   return (

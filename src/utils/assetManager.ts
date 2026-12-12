@@ -368,7 +368,7 @@ export function convertUrlsToRelativeAssetPaths<T extends Record<string, any>>(
       delete copy.imageNaturalWidth;
       delete copy.imageNaturalHeight;
       const prefix = copy.customId || `${copy.type}_${copy.id}`;
-      if (copy.type === 'device' && copy.screenImageUrl) {
+      if ((copy.type === 'device' || copy.type === 'watch') && copy.screenImageUrl) {
         copy.screenImageUrl = sanitizeUrl(copy.screenImageUrl, `screen_${prefix}`);
       }
       if (copy.type === 'shape' && copy.imageUrl) {

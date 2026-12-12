@@ -1,10 +1,11 @@
 import React from 'react';
 import { useEditor } from '../../context/EditorContext';
-import { TextElementModel, ShapeElementModel, DeviceElementModel } from '../../types';
+import { TextElementModel, ShapeElementModel, DeviceElementModel, WatchElementModel } from '../../types';
 import { BackgroundControls } from './BackgroundControls';
 import { TextControls } from './TextControls';
 import { ShapeControls } from './ShapeControls';
 import { DeviceControls } from './DeviceControls';
+import { WatchControls } from './WatchControls';
 import { ExportControls } from './ExportControls';
 import { AlignmentControls } from './AlignmentControls';
 
@@ -16,7 +17,7 @@ export const SideDrawer: React.FC = () => {
   const selectedElement = elements.find(e => e.id === selectedElementId);
   const isElementPanel =
     Boolean(selectedElement) &&
-    (activePanel === 'text' || activePanel === 'shape' || activePanel === 'device');
+    (activePanel === 'text' || activePanel === 'shape' || activePanel === 'device' || activePanel === 'watch');
 
   let drawerTitle = 'Paramètres';
   let drawerIcon = 'tune';
@@ -33,6 +34,9 @@ export const SideDrawer: React.FC = () => {
   } else if (activePanel === 'device') {
     drawerTitle = 'Propriétés de l’Appareil';
     drawerIcon = 'smartphone';
+  } else if (activePanel === 'watch') {
+    drawerTitle = 'Propriétés de la Montre';
+    drawerIcon = 'watch';
   } else if (activePanel === 'export') {
     drawerTitle = 'Zone d’Exportation';
     drawerIcon = 'aspect_ratio';
@@ -177,6 +181,9 @@ export const SideDrawer: React.FC = () => {
         )}
         {activePanel === 'device' && selectedElement?.type === 'device' && (
           <DeviceControls key={`${viewKey}:device:${selectedElement.id}`} element={selectedElement as DeviceElementModel} />
+        )}
+        {activePanel === 'watch' && selectedElement?.type === 'watch' && (
+          <WatchControls key={`${viewKey}:watch:${selectedElement.id}`} element={selectedElement as WatchElementModel} />
         )}
         {activePanel === 'export' && <ExportControls key={`${viewKey}:export`} />}
         {activePanel === 'align' && <AlignmentControls />}

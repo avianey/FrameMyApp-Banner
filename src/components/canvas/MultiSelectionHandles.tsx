@@ -1,5 +1,5 @@
 import React from 'react';
-import { CanvasElement, DeviceElementModel } from '../../types';
+import { CanvasElement, DeviceElementModel, WatchElementModel } from '../../types';
 import { useEditor } from '../../context/EditorContext';
 import { getElementAABB } from '../../utils/alignment';
 import { computeDeviceHeightFromWidth, computeDeviceWidthFromHeight } from '../../utils/deviceHelper';
@@ -91,7 +91,9 @@ export const MultiSelectionHandles: React.FC = () => {
     });
 
     const hasDeviceWithImage = selectedElements.some(
-      el => el.type === 'device' && Boolean((el as DeviceElementModel).screenImageUrl)
+      el =>
+        (el.type === 'device' || el.type === 'watch') &&
+        Boolean((el as DeviceElementModel | WatchElementModel).screenImageUrl)
     );
 
     const onMove = (moveEvent: PointerEvent) => {

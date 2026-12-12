@@ -2,7 +2,11 @@ import React, { useRef, useState } from 'react';
 import { DeviceElementModel } from '../../types';
 import { useEditor } from '../../context/EditorContext';
 import { SelectionHandles } from './SelectionHandles';
-import { getDeviceEffectiveDimensions, computeDeviceHeightFromWidth } from '../../utils/deviceHelper';
+import {
+  getDeviceEffectiveDimensions,
+  computeDeviceHeightFromWidth,
+  getBrushedMetalBackground
+} from '../../utils/deviceHelper';
 import { assetManager, isSupportedImageFile, ensureBlobMimeType } from '../../utils/assetManager';
 import { resolveAsset } from '../../utils/templateEngine';
 import { getCombinedBoxShadow } from '../../utils/effectsHelper';
@@ -13,62 +17,6 @@ interface DeviceElementProps {
   isSelected: boolean;
   selectionIndex?: number;
   isMultiSelected?: boolean;
-}
-
-// Cache mémoïsé de la texture SVG de métal brossé selon l'opacité
-const brushedMetalCache = new Map<number, string>();
-
-// Génère une texture SVG de métal brossé : chaque trait vertical a son propre dégradé
-// avec entre 2 et 6 points aléatoires (stops blancs/ombrés), opacité aléatoire entre 0% et maxOpacity% (5% par défaut)
-function getBrushedMetalBackground(maxOpacityPercent = 5): string {
-  const rounded = Math.round(maxOpacityPercent * 10) / 10;
-  if (brushedMetalCache.has(rounded)) {
-    return brushedMetalCache.get(rounded)!;
-  }
-
-  const maxAlpha = Math.max(0.01, rounded / 100);
-  const width = 80;
-  const height = 120;
-
-  // Générateur pseudo-aléatoire déterministe pour rendu stable
-  let seed = 98765;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  const defs: string[] = [];
-  const rects: string[] = [];
-
-  for (let x = 0; x < width; x++) {
-    // Entre 2 et 6 points (stops) le long du trait vertical
-    const numStops = Math.floor(2 + rand() * 5); // 2 à 6 stops
-    const offsets: number[] = [];
-    for (let i = 0; i < numStops; i++) {
-      if (i === 0) offsets.push(0);
-      else if (i === numStops - 1) offsets.push(100);
-      else offsets.push(Math.round(rand() * 100));
-    }
-    offsets.sort((a, b) => a - b);
-
-    // Alternance de reflets de lumière et de sillons sombres pour faire ressortir le brossage
-    const isHighlight = rand() > 0.35;
-    const color = isHighlight ? '#ffffff' : '#000000';
-    const factor = isHighlight ? 1 : 0.8;
-
-    const stops = offsets.map(offset => {
-      const alpha = (rand() * maxAlpha * factor).toFixed(4);
-      return `<stop offset="${offset}%" stop-color="${color}" stop-opacity="${alpha}"/>`;
-    });
-
-    defs.push(`<linearGradient id="bm${x}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${height}">${stops.join('')}</linearGradient>`);
-    rects.push(`<rect x="${x}" y="0" width="1" height="${height}" fill="url(#bm${x})"/>`);
-  }
-
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${defs.join('')}${rects.join('')}</svg>`;
-  const url = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-  brushedMetalCache.set(rounded, url);
-  return url;
 }
 
 export const DeviceElement: React.FC<DeviceElementProps> = ({

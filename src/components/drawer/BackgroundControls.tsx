@@ -53,7 +53,7 @@ export const BackgroundControls: React.FC = () => {
   const aiDisabledReasonText = aiDisabledReasons.join(' • ');
 
   const { background, canvasWidth = 800, canvasHeight = 600, elements = [] } = state;
-  const hasDevice = elements.some(el => el.type === 'device');
+  const hasDevice = elements.some(el => el.type === 'device' || el.type === 'watch');
 
   const displayBgUrl =
     (background.imageUrl ? assetManager.getDisplayUrl(background.imageUrl) : undefined) ||

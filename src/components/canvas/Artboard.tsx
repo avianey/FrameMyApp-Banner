@@ -3,6 +3,7 @@ import { useEditor } from '../../context/EditorContext';
 import { TextElement } from './TextElement';
 import { ShapeElement } from './ShapeElement';
 import { DeviceElement } from './DeviceElement';
+import { WatchElement } from './WatchElement';
 import { ExportOverlay } from './ExportOverlay';
 import { InPlaceImageCropper } from './InPlaceImageCropper';
 import { MultiSelectionHandles } from './MultiSelectionHandles';
@@ -87,8 +88,9 @@ export const Artboard: React.FC = () => {
     (background.imageUrl && loadedBundle?.assets ? resolveAsset(background.imageUrl, undefined, loadedBundle.assets) : undefined) ||
     background.imageUrl;
 
-  // Calcul du centre d'émanation pour le flou de zoom cinétique
-  const deviceElement = elements.find(el => el.type === 'device');
+  // Calcul du centre d'émanation pour le flou de zoom cinétique (smartphone/tablette prioritaire, sinon montre)
+  const deviceElement =
+    elements.find(el => el.type === 'device') || elements.find(el => el.type === 'watch');
   let zoomBlurCenterX = canvasWidth / 2;
   let zoomBlurCenterY = canvasHeight / 2;
 
@@ -329,6 +331,17 @@ export const Artboard: React.FC = () => {
             if (el.type === 'device') {
               return (
                 <DeviceElement
+                  key={el.id}
+                  element={el}
+                  isSelected={isSelected}
+                  selectionIndex={selectionIndex}
+                  isMultiSelected={isMultiSelected}
+                />
+              );
+            }
+            if (el.type === 'watch') {
+              return (
+                <WatchElement
                   key={el.id}
                   element={el}
                   isSelected={isSelected}

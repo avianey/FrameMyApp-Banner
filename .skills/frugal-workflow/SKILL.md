@@ -3,8 +3,8 @@ name: frugal-workflow
 description: Politique de travail orientée coût adaptée au projet FrameMyApp-Banner pour réduire drastiquement la consommation de tokens et le bruit de contexte dans l'IDE. Privilégie le contexte minimal suffisant, l'isolation des refactorings transverses via sous-agent (task), les modifications chirurgicales et l'alignement avec les sous-systèmes du projet (React/TypeScript, Vite, Template Engine, Canvas Artboard, .aiexclude).
 metadata:
   author: FrameMyApp
-  version: 2.0.0
-  last-updated: '2026-11-19'
+  version: 2.0.1
+  last-updated: '2026-12-12'
   keywords:
   - FrameMyApp
   - Banner Studio
@@ -34,7 +34,7 @@ L'objectif est d'utiliser **le minimum de contexte, d'appels d'outils et d'itér
 | **Dossiers `node_modules/` & `dist/`** | Dépendances NPM et artefacts de build listés dans `.aiexclude`. | **Ne JAMAIS scanner ni lire ces dossiers**. Toujours cibler `src/`, `scripts/`, `docs/` ou `.skills/`. |
 | **Moteur de Templates & Cascade (`src/utils/templateEngine.ts`, `bundleIo.ts`)** | Cascade Master (`master.yml` avec `version = APP_VERSION`) → Overrides (`overrides/*.yml`) → Variants (`variants/<lang>/*.yml`), diff auto, `customId` et assets. | Se référer à **`banner-template-architecture`**. Respecter les 6 étapes de synchronisation (Types → Engine → Controls UI → Mapping/Factories → Tests → Doc/Changelog). |
 | **Store & Hooks Volumineux (`EditorContext.tsx`, `useDiskSync.ts`, `LeftSidebar.tsx`)** | Fichiers >1000 lignes. | **Ne jamais relire le fichier en entier**. Utiliser `view_file_outline` ou `grep` ciblé, puis `read_file` avec `startLine`/`endLine` sur la tranche stricte. |
-| **Canvas & Rendu (`src/components/canvas/`)** | `Artboard.tsx`, `CanvasViewport.tsx`, `TextElement.tsx`, `ShapeElement.tsx`, `DeviceElement.tsx`, `SelectionHandles.tsx`, `MultiSelectionHandles.tsx`, `InPlaceImageCropper.tsx`, `ExportOverlay.tsx`. | Cibler précisément le composant concerné plutôt que tout le dossier `canvas/`. |
+| **Canvas & Rendu (`src/components/canvas/`)** | `Artboard.tsx`, `CanvasViewport.tsx`, `TextElement.tsx`, `ShapeElement.tsx`, `DeviceElement.tsx`, `WatchElement.tsx`, `SelectionHandles.tsx`, `MultiSelectionHandles.tsx`, `InPlaceImageCropper.tsx`, `ExportOverlay.tsx`. | Cibler précisément le composant concerné plutôt que tout le dossier `canvas/`. |
 | **Pipeline d'Export & Headless CLI (`src/utils/batchExportRenderer.ts`, `HeadlessExportBridge.tsx`, `scripts/generate-batch-cli.mjs`)** | Capture haute résolution (`html-to-image` / `html2canvas`), ZIP (`jszip`), File System Access API, Playwright headless CI. | Tester la logique algorithmique via `npm test` avant toute intervention lourde. |
 
 ---
@@ -80,8 +80,8 @@ Toujours **localiser avant de lire** (`find_declaration` → `find_usages` → `
 - `src/context/` : `EditorContext.tsx` (store global React).
 - `src/hooks/` : `useDiskSync.ts`, `useBundleManager.ts`, `useCanvasHistory.ts`, `useElementHierarchy.ts`, `useViewportNavigation.ts`.
 - `src/utils/` : `templateEngine.ts` (`APP_VERSION`, cascade, diff), `bundleIo.ts`, `assetManager.ts`, `alignment.ts`, `color.ts`, `deviceHelper.ts`, `effectsHelper.ts`, `elementFactories.ts`, `imageCropHelper.ts`, `zoomBlurHelper.ts`, `export.ts`, `batchExportRenderer.ts`, `yamlHelper.ts`.
-- `src/components/canvas/` : `Artboard.tsx`, `CanvasViewport.tsx`, `TextElement.tsx`, `ShapeElement.tsx`, `DeviceElement.tsx`, `SelectionHandles.tsx`, `MultiSelectionHandles.tsx`, `InPlaceImageCropper.tsx`, `ExportOverlay.tsx`.
-- `src/components/drawer/` : `SideDrawer.tsx`, `BackgroundControls.tsx`, `TextControls.tsx`, `ShapeControls.tsx`, `DeviceControls.tsx`, `EffectsControls.tsx`, `AlignmentControls.tsx`, `SceneAlignmentControls.tsx`, `LayerOrderControls.tsx`, `ExportControls.tsx`.
+- `src/components/canvas/` : `Artboard.tsx`, `CanvasViewport.tsx`, `TextElement.tsx`, `ShapeElement.tsx`, `DeviceElement.tsx`, `WatchElement.tsx`, `SelectionHandles.tsx`, `MultiSelectionHandles.tsx`, `InPlaceImageCropper.tsx`, `ExportOverlay.tsx`.
+- `src/components/drawer/` : `SideDrawer.tsx`, `BackgroundControls.tsx`, `TextControls.tsx`, `ShapeControls.tsx`, `DeviceControls.tsx`, `WatchControls.tsx`, `EffectsControls.tsx`, `AlignmentControls.tsx`, `SceneAlignmentControls.tsx`, `LayerOrderControls.tsx`, `ExportControls.tsx`.
 - `src/components/leftDrawer/` : `LeftSidebar.tsx` (Templates/Bundles & Calques/IDs).
 - `src/components/modal/` : `BatchExportModal.tsx`, `AiBackgroundModal.tsx`, `SaveModal.tsx`, `NewVariantModal.tsx`, `NewOverrideModal.tsx`, `ExportPreviewModal.tsx`, `DiskPermissionModal.tsx`.
 - `src/components/` : `Header.tsx`, `BottomBar.tsx`, `Snackbar.tsx`, `ConfirmModal.tsx`, `HeadlessExportBridge.tsx`, `common/ErrorBoundary.tsx`, `common/ColorAlphaPicker.tsx`, `common/ImageUploadField.tsx`.
